@@ -118,9 +118,23 @@ fun FiltrosRestantes(opcoes: List<String>, atual: String, mudar: (String) -> Uni
 
 // Um botao principal com tamanho de toque consistente.
 @Composable
-fun BotaoRestante(texto: String, ativo: Boolean = true, acao: () -> Unit) {
-    Button(onClick = acao, enabled = ativo, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = LaranjaRestante, contentColor = TextoRestante)) {
+fun BotaoRestante(
+    texto: String,
+    ativo: Boolean = true,
+    usarMarrom: Boolean = false,
+    acao: () -> Unit
+) {
+    // Permite usar o marrom do aplicativo nos botões que pedem essa cor.
+    Button(
+        onClick = acao,
+        enabled = ativo,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        shape = RoundedCornerShape(15.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (usarMarrom) Color(0xFF432818) else LaranjaRestante,
+            contentColor = if (usarMarrom) Color.White else TextoRestante
+        )
+    ) {
         Text(texto, fontWeight = FontWeight.Bold)
     }
 }

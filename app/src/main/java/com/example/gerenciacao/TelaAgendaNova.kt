@@ -2,6 +2,7 @@ package com.example.gerenciacao
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,10 +16,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -159,10 +165,8 @@ fun TelaAgendaIntegrada(
                             // Define o espaço interno.
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
-                                // Laranja da ação principal.
-                                containerColor = LaranjaRestante,
-                                // Texto escuro sobre o laranja.
-                                contentColor = TextoRestante
+                                containerColor = Color(0xFF432818),
+                                contentColor = Color.White
                             )
                         ) {
                             Text(
@@ -175,34 +179,82 @@ fun TelaAgendaIntegrada(
                         }
                     }
 
-                    Spacer(Modifier.height(30.dp))
+                    // Explica as cores das faixas nos cartões de compromisso.
+                    Spacer(Modifier.height(12.dp))
 
-                    // Seleciona o mês, inclusive na passagem entre anos.
+                    Text(
+                        text = "Cores dos compromissos",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MarromRestante
+                    )
+
+                    Spacer(Modifier.height(6.dp))
+
+// Reutiliza as mesmas cores dos cartões e permite quebrar a linha em telas estreitas.
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LegendaTipoAgenda("Visitas", corTipoAgenda("Visitas"))
+                        LegendaTipoAgenda("Cuidados", corTipoAgenda("Cuidados"))
+                        LegendaTipoAgenda("Serviços", corTipoAgenda("Serviços"))
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Centraliza o período entre dois botões de mesma largura.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Volta um mês e atravessa a virada do ano quando necessário.
+                        IconButton(
+                            onClick = {
+                                if (mes == 0) {
+                                    mes = 11
+                                    ano--
+                                } else {
+                                    mes--
+                                }
+                                dia = 1
+                                todos = false
+                            },
+                            modifier = Modifier.size(48.dp).semantics {
+                                contentDescription = "Mês anterior"
+                            }
+                        ) {
+                            SetaMesAgenda(anterior = true)
+                        }
+
+                        // Usa o mesmo formato de mês e ano do protótipo.
                         Text(
-                            text = meses[mes] + " " + ano,
-                            // Reserva espaço para as setas à direita.
+                            text = meses[mes] + ", " + ano,
                             modifier = Modifier.weight(1f),
-                            fontSize = 17.sp,
+                            textAlign = TextAlign.Center,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextoPadraoApp
                         )
-                        TextButton(onClick = {
-                            if (mes == 0) { mes = 11; ano-- } else mes--
-                            dia = 1
-                            todos = false
-                        }) {
-                            Text("‹", fontSize = 24.sp, color = MarromRestante)
-                        }
-                        TextButton(onClick = {
-                            if (mes == 11) { mes = 0; ano++ } else mes++
-                            dia = 1
-                            todos = false
-                        }) {
-                            Text("›", fontSize = 24.sp, color = MarromRestante)
+
+                        // Avança um mês e volta a selecionar o primeiro dia do período.
+                        IconButton(
+                            onClick = {
+                                if (mes == 11) {
+                                    mes = 0
+                                    ano++
+                                } else {
+                                    mes++
+                                }
+                                dia = 1
+                                todos = false
+                            },
+                            modifier = Modifier.size(48.dp).semantics {
+                                contentDescription = "Mês seguinte"
+                            }
+                        ) {
+                            SetaMesAgenda(anterior = false)
                         }
                     }
 
@@ -225,7 +277,8 @@ fun TelaAgendaIntegrada(
                                             text = letra,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MarromRestante
+                                            // Diferencia as letras dos dias dos números da grade.
+                                            color = Color(0xFF255484)
                                         )
                                     }
                                 }
@@ -295,62 +348,36 @@ fun TelaAgendaIntegrada(
 
                     Spacer(Modifier.height(14.dp))
 
-                    // Mostra o título da lista à esquerda e o filtro de período à direita.
+                    // Identifica o dia selecionado ou o mês inteiro no título.
+                    val nomeMes = meses[mes].lowercase(Locale("pt", "BR"))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (todos) "Compromissos do mês" else "Próximos compromissos",
+                            text = if (todos) {
+                                "Compromissos de $nomeMes"
+                            } else {
+                                "Compromissos de $dia de $nomeMes"
+                            },
                             modifier = Modifier.weight(1f),
                             fontSize = 20.sp,
                             lineHeight = 22.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextoPadraoApp
                         )
+
+                        // Alterna entre o dia selecionado e o mês inteiro.
                         TextButton(onClick = { todos = !todos }) {
                             Text(
-                                text = if (todos) "Ver dia" else "Ver todos",
+                                text = if (todos) "Ver dia" else "Ver mês",
                                 fontSize = 12.sp,
                                 color = MarromRestante
                             )
                         }
                     }
-                    // Mostra a data dos compromissos selecionados.
-                    if (!todos) {
-                        Text(
-                            // Exibe o dia e o mês selecionados.
-                            text = "Dia " + dia + " de " + meses[mes].lowercase(Locale("pt", "BR")),
-                            // Define o tamanho da data.
-                            fontSize = 12.sp,
-                            // Mantém a cor marrom do aplicativo.
-                            color = MarromRestante
-                        )
-                    }
-
-                    // Separa a data da legenda das categorias.
-                    Spacer(Modifier.height(10.dp))
-
-                    // Posiciona a legenda junto à lista de compromissos.
-                    FlowRow(
-                        // Ocupa a largura disponível.
-                        modifier = Modifier.fillMaxWidth(),
-                        // Define o espaço entre as categorias.
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        // Define o espaço caso a legenda quebre de linha.
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        // Identifica os cartões da categoria Visitas.
-                        LegendaTipoAgenda("Visitas", corTipoAgenda("Visitas"))
-                        // Identifica os cartões da categoria Cuidados.
-                        LegendaTipoAgenda("Cuidados", corTipoAgenda("Cuidados"))
-                        // Identifica os cartões da categoria Serviços.
-                        LegendaTipoAgenda("Serviços", corTipoAgenda("Serviços"))
-                    }
-
-                    // Separa a legenda dos cartões abaixo.
-                    Spacer(Modifier.height(12.dp))
-                }
+                } // Fecha o item que contém o calendário e o título.
 
                 // Cada cartão usa o animal vinculado pelo animalId do compromisso.
                 items(lista, key = { it.id }) { compromisso ->
@@ -587,5 +614,23 @@ private fun LegendaTipoAgenda(
             // Usa a cor principal para leitura.
             color = TextoRestante
         )
+    }
+}
+
+// Desenha as setas laranja do calendário sem depender de uma biblioteca de ícones.
+@Composable
+private fun SetaMesAgenda(anterior: Boolean) {
+    Canvas(Modifier.size(18.dp)) {
+        val ponta = Offset(
+            size.width * (if (anterior) 0.32f else 0.68f),
+            size.height * 0.50f
+        )
+        val outraPontaX = size.width * (if (anterior) 0.68f else 0.32f)
+        val cor = Color(0xFFB85A08)
+
+        drawLine(cor, Offset(outraPontaX, size.height * 0.16f), ponta,
+            strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(cor, ponta, Offset(outraPontaX, size.height * 0.84f),
+            strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
     }
 }

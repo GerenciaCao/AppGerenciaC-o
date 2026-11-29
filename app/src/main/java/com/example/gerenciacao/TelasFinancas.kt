@@ -7,12 +7,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 
 import androidx.compose.foundation.layout.*
 
 import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 
@@ -43,6 +45,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 
 import androidx.compose.ui.unit.dp
 
@@ -110,61 +115,117 @@ private fun reaisFin(centavos: Long): String =
 
 // Exibe o resumo financeiro com valores ficticios e controles locais funcionais.
 
+internal val MesesFinancas = listOf(
+    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+)
+
+// Mostra o resumo do mês atual e o acesso ao histórico.
 @Composable
-
 fun TelaFinancas(
-
     aoInicio: () -> Unit,
-
     aoAnimais: () -> Unit,
-
     aoAdicionar: () -> Unit,
-
     aoAgenda: () -> Unit,
-
     aoNotificacoes: (() -> Unit)? = null,
-
     aoPerfil: (() -> Unit)? = null,
-
     aoRegistrarDoacao: (() -> Unit)? = null,
-
     aoRegistrarDespesa: (() -> Unit)? = null,
-
     aoRelatorios: (() -> Unit)? = null,
-    lancamentos: List<LancamentoAbrigo> = emptyList()
-
+    lancamentos: List<LancamentoAbrigo> = emptyList(),
+    // Recebe o destino já definido no SplashScreen.
+    historico: Boolean = false,
+    aoAbrirHistorico: () -> Unit = {},
+    // Compartilha a visibilidade dos valores entre o resumo e o histórico.
+    ocultar: Boolean = false,
+    aoAlternarVisibilidade: () -> Unit = {},
+    aoVoltar: () -> Unit = aoInicio
 ) {
-
-    // Preserva filtros, periodo e visibilidade ao recriar a tela.
-
-    // Consulta o mês e o ano atuais do aparelho.
-    val calendarioAtual = java.util.Calendar.getInstance()
-
-// Mantém o período escolhido durante a navegação.
-// Calendar usa Janeiro = 0, assim como esta tela.
-    var mes by rememberSaveable {
-        mutableIntStateOf(calendarioAtual.get(java.util.Calendar.MONTH))
+    // Encaminha a rota existente para a tela que tem os seletores de período.
+    if (historico) {
+        TelaFinancasHistorico(
+            lancamentos = lancamentos,
+            aoVoltar = aoVoltar,
+            aoInicio = aoInicio,
+            aoAnimais = aoAnimais,
+            aoAgenda = aoAgenda,
+            ocultar = ocultar,
+            aoAlternarVisibilidade = aoAlternarVisibilidade
+        )
+        return
     }
-    var ano by rememberSaveable {
-        mutableIntStateOf(calendarioAtual.get(java.util.Calendar.YEAR))
+
+    // Usa o mês e o ano atuais do aparelho.
+    val hoje = java.util.Calendar.getInstance()
+
+    ConteudoPeriodoFinanceiro(
+        lancamentos = lancamentos,
+        mes = hoje.get(java.util.Calendar.MONTH),
+        ano = hoje.get(java.util.Calendar.YEAR),
+        aoVoltar = aoVoltar,
+        aoInicio = aoInicio,
+        aoAnimais = aoAnimais,
+        aoAdicionar = aoAdicionar,
+        aoAgenda = aoAgenda,
+        ocultar = ocultar,
+        aoAlternarVisibilidade = aoAlternarVisibilidade,
+        aoAbrirHistorico = aoAbrirHistorico,
+        limiteMovimentacoes = 5
+    ) {
+        // Mantém o botão Registrar ao lado do título.
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Finanças",
+                modifier = Modifier.weight(1f),
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextoPadraoApp
+            )
+
+            BotaoAcaoTitulo(
+                texto = "Registrar",
+                aoClicar = aoAdicionar,
+                usarMarrom = true
+            )
+        }
     }
-    var filtro by rememberSaveable { mutableStateOf("Tudo") }
+}
 
-    var ocultar by rememberSaveable { mutableStateOf(false) }
-
-    var escolherMes by remember { mutableStateOf(false) }
-
+// Compartilha o cartão, os cálculos e a lista entre Finanças e Histórico.
+@Composable
+internal fun ConteudoPeriodoFinanceiro(
+    lancamentos: List<LancamentoAbrigo>,
+    mes: Int,
+    ano: Int,
+    aoVoltar: () -> Unit,
+    aoInicio: () -> Unit,
+    aoAnimais: () -> Unit,
+    aoAdicionar: () -> Unit,
+    aoAgenda: () -> Unit,
+    ocultar: Boolean,
+    aoAlternarVisibilidade: () -> Unit,
+    aoAbrirHistorico: (() -> Unit)? = null,
+    limiteMovimentacoes: Int? = null,
+    cabecalho: @Composable () -> Unit
+) {
+    // Reinicia o filtro quando muda o mês ou o ano consultado.
+    var filtro by rememberSaveable(mes, ano) { mutableStateOf("Tudo") }
+    // Guarda a mensagem a exibir ao abrir uma movimentação.
     var mensagem by rememberSaveable { mutableStateOf<String?>(null) }
 
     var tituloDialogo by rememberSaveable { mutableStateOf("Finanças") }
 
-    val meses = listOf("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-
-        "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro")
-
     // A mesma fonte alimenta os formularios, o resumo e o relatorio.
     val periodo = lancamentos.filter { doPeriodoAbrigo(it.data, mes + 1, ano) }
-    val movimentos = periodo.sortedByDescending { chaveDataAbrigo(it.data) }.map {
+    // Ordena as movimentações da mais recente para a mais antiga, por dia e horário.
+    val movimentos = periodo.sortedWith(
+        compareByDescending<LancamentoAbrigo> { chaveDataAbrigo(it.data) }
+            .thenByDescending { it.horario }
+    ).map {
         MovimentoFin(
             it.descricao,
             listOfNotNull(
@@ -179,8 +240,15 @@ fun TelaFinancas(
     val entradas = periodo.filter { it.natureza == NaturezaAbrigo.DINHEIRO }.sumOf { it.centavos }
     val saidas = periodo.filter { it.natureza == NaturezaAbrigo.DESPESA }.sumOf { it.centavos }
     val resultado = entradas - saidas
-    val visiveis = movimentos.filter { filtro == "Tudo" || it.tipo == filtro }
-    val produtos = periodo.filter { it.natureza == NaturezaAbrigo.PRODUTOS }
+    // A cor comunica se há sobra, falta ou equilíbrio no mês.
+    val corSaldo = when {
+        ocultar || resultado == 0L -> TextoFin
+        resultado < 0L -> Color(0xFFAB3636)
+        else -> VerdeFin
+    }
+    // Aplica o filtro selecionado e limita o resumo a cinco movimentações.
+    val filtradas = movimentos.filter { filtro == "Tudo" || it.tipo == filtro }
+    val visiveis = limiteMovimentacoes?.let { filtradas.take(it) } ?: filtradas
 
     // Mostra um retorno claro enquanto as telas de registro nao forem implementadas.
 
@@ -194,7 +262,7 @@ fun TelaFinancas(
 
     val valor: (Long) -> String = { if (ocultar) "••••" else reaisFin(it) }
 
-    BackHandler(onBack = aoInicio)
+    BackHandler(onBack = aoVoltar)
 
     Column(Modifier.fillMaxSize().background(FundoFin)) {
 
@@ -231,66 +299,19 @@ fun TelaFinancas(
                 .padding(horizontal = 22.dp).padding(top = 22.dp, bottom = 28.dp)) {
 
 
-// Mantém o registro de movimentações ao lado do título.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Finanças",
-                        modifier = Modifier.weight(1f),
-                        fontSize = 30.sp,
-                        lineHeight = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextoPadraoApp
-                    )
-
-                    BotaoAcaoTitulo(
-                        texto = "Registrar",
-                        aoClicar = aoAdicionar
-                    )
-
-                }
-
+                // Cada tela fornece seu próprio título e controles de período.
+                cabecalho()
+                // Deixa um espaço curto entre o cabeçalho e o cartão.
                 Spacer(Modifier.height(12.dp))
 
-// Preserva a escolha do período junto ao resumo financeiro.
-                Box {
-                    TextButton(
-                        onClick = { escolherMes = true },
-                        contentPadding = PaddingValues(horizontal = 4.dp)
-                    ) {
-                        Text(
-                            text = meses[mes] + " " + ano + " ▾",
-                            fontSize = 16.sp,
-                            color = MarromFin
-                        )
-                    }
-
-                    DropdownMenu(
-                        expanded = escolherMes,
-                        onDismissRequest = { escolherMes = false }
-                    ) {
-                        meses.forEachIndexed { indice, nome ->
-                            DropdownMenuItem(
-                                text = { Text("$nome $ano") },
-                                onClick = {
-                                    mes = indice
-                                    filtro = "Tudo"
-                                    escolherMes = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Usa o mesmo respiro de 24 dp antes do primeiro bloco.
-                Spacer(Modifier.height(24.dp))
-                // Resultado do periodo nao representa saldo bancario nem inclui produtos.
-
-                Surface(shape = RoundedCornerShape(22.dp), color = Color.White,
+                Surface(
+                    // O cartão da tela principal abre o histórico ao ser tocado.
+                    modifier = if (aoAbrirHistorico == null) Modifier else Modifier.clickable(
+                        onClickLabel = "Ver histórico financeiro",
+                        onClick = aoAbrirHistorico
+                    ),
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color.White,
 
                     border = BorderStroke(1.dp, BordaFin)) {
 
@@ -298,11 +319,16 @@ fun TelaFinancas(
 
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 
-                            Text("Resultado do mês", Modifier.weight(1f), fontSize = 17.sp,
-
-                                fontWeight = FontWeight.Bold, color = TextoFin)
-
-                            IconButton(onClick = { ocultar = !ocultar }) {
+                            Text(
+                                // Monta o título com o mês do período exibido.
+                                text = "Saldo de ${MesesFinancas[mes].lowercase()}",
+                                modifier = Modifier.weight(1f),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextoFin
+                            )
+                            // O olho tem uma ação própria para mostrar ou ocultar valores.
+                            IconButton(onClick = aoAlternarVisibilidade) {
 
                                 OlhoFin(ocultar)
 
@@ -310,93 +336,44 @@ fun TelaFinancas(
 
                         }
 
-                        Text(if (ocultar) "••••" else "${if (resultado > 0) "+ " else ""}${reaisFin(resultado)}",
-
-                            fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, color = VerdeFin)
+                        ValorEmLinhaFin(
+                            valor = if (ocultar) "••••" else "${if (resultado > 0) "+ " else ""}${reaisFin(resultado)}",
+                            cor = corSaldo,
+                            maiorFonte = 32.sp,
+                            menorFonte = 14.sp,
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         Spacer(Modifier.height(8.dp))
 
-                        Text("Doações em dinheiro menos despesas", fontSize = 12.sp,
+                        Text(
+                            text = if (!ocultar && resultado < 0L) "As saídas superaram as entradas neste mês."
+                            else "Entradas menos saídas do mês",
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = SecundarioFin
+                        )
+                        HorizontalDivider(Modifier.padding(vertical = 14.dp), color = BordaFin)
 
-                            lineHeight = 17.sp, color = SecundarioFin)
+                        // Separa as origens do saldo em linhas próprias para acomodar valores longos.
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ResumoFin("Entradas", "Doações em dinheiro", valor(entradas), VerdeFin)
+                            ResumoFin("Saídas", "Despesas", valor(saidas), DespesaFin)
+                        }
 
-                        HorizontalDivider(Modifier.padding(vertical = 18.dp), color = BordaFin)
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-
-                            ResumoFin("Doações em dinheiro", valor(entradas), VerdeFin, Modifier.weight(1f))
-
-                            ResumoFin("Despesas", valor(saidas), DespesaFin, Modifier.weight(1f))
-
+                        // Indica que o cartão leva à consulta completa.
+                        if (aoAbrirHistorico != null) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Ver histórico ›",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MarromFin
+                            )
                         }
 
                     }
 
-                }
-
-                // Navega entre meses e permite retornar ao mês atual.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = {
-                            // Janeiro volta para dezembro do ano anterior.
-                            if (mes == 0) {
-                                mes = 11
-                                ano--
-                            } else {
-                                mes--
-                            }
-                            filtro = "Tudo"
-                        },
-                        contentPadding = PaddingValues(horizontal = 4.dp)
-                    ) {
-                        Text(
-                            text = "‹ Mês anterior",
-                            fontSize = 13.sp,
-                            color = MarromFin
-                        )
-                    }
-
-                    TextButton(
-                        onClick = {
-                            // Retorna diretamente ao mês atual, mesmo após vários avanços.
-                            val hoje = java.util.Calendar.getInstance()
-                            mes = hoje.get(java.util.Calendar.MONTH)
-                            ano = hoje.get(java.util.Calendar.YEAR)
-                            filtro = "Tudo"
-                        },
-                        contentPadding = PaddingValues(horizontal = 4.dp)
-                    ) {
-                        Text(
-                            text = "Atual",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MarromFin
-                        )
-                    }
-
-                    TextButton(
-                        onClick = {
-                            // Dezembro avança para janeiro do ano seguinte.
-                            if (mes == 11) {
-                                mes = 0
-                                ano++
-                            } else {
-                                mes++
-                            }
-                            filtro = "Tudo"
-                        },
-                        contentPadding = PaddingValues(horizontal = 4.dp)
-                    ) {
-                        Text(
-                            text = "Mês seguinte ›",
-                            fontSize = 13.sp,
-                            color = MarromFin
-                        )
-                    }
                 }
 
                 // Separa o resumo financeiro da lista de movimentações.
@@ -410,20 +387,22 @@ fun TelaFinancas(
 
                         fontWeight = FontWeight.Bold, color = TextoFin)
 
-                    TextButton(onClick = {
-
-                        informar("Movimentações · ${meses[mes]}", if (movimentos.isEmpty()) "Nenhuma movimentação neste período." else movimentos.joinToString("\n\n") {
-
-                            val exibicao = if (ocultar) "••••" else it.quantidade ?: reaisFin(it.centavos ?: 0L)
-
-                            "${it.titulo}\n${it.detalhe} · $exibicao"
-
-                        })
-
-                    }) { Text("Ver todas", fontSize = 12.sp, color = MarromFin) }
+                    // Oferece outro acesso ao histórico junto à lista resumida.
+                    if (aoAbrirHistorico != null) {
+                        TextButton(onClick = aoAbrirHistorico) {
+                            Text("Ver todas", fontSize = 12.sp, color = MarromFin)
+                        }
+                    }
 
                 }
 
+                if (limiteMovimentacoes != null) {
+                    Text(
+                        text = "Até $limiteMovimentacoes lançamentos mais recentes do mês",
+                        fontSize = 12.sp,
+                        color = SecundarioFin
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 
                     listOf("Tudo", "Doações", "Despesas").forEach { opcao ->
@@ -494,9 +473,22 @@ fun TelaFinancas(
 
                                     Spacer(Modifier.width(8.dp))
 
-                                    Text(quantia, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-
-                                        color = if (movimento.quantidade != null) TextoFin else if (entrada) VerdeFin else DespesaFin)
+                                    if (movimento.quantidade != null && !ocultar) {
+                                        Text(
+                                            quantia, modifier = Modifier.weight(0.9f),
+                                            fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                            color = TextoFin, textAlign = TextAlign.End
+                                        )
+                                    } else {
+                                        ValorEmLinhaFin(
+                                            valor = quantia,
+                                            cor = if (ocultar) TextoFin else if (entrada) VerdeFin else DespesaFin,
+                                            maiorFonte = 13.sp,
+                                            menorFonte = 10.sp,
+                                            modifier = Modifier.weight(0.9f),
+                                            alinhamento = TextAlign.End
+                                        )
+                                    }
 
                                 }
 
@@ -536,18 +528,48 @@ fun TelaFinancas(
 
 @Composable
 
-private fun ResumoFin(titulo: String, valor: String, cor: Color, modifier: Modifier) {
-
-    Column(modifier) {
-
-        Text(titulo, fontSize = 11.sp, lineHeight = 16.sp, color = SecundarioFin)
-
-        Spacer(Modifier.height(5.dp))
-
-        Text(valor, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = cor)
-
+private fun ResumoFin(titulo: String, detalhe: String, valor: String, cor: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(titulo, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextoFin)
+            Text(detalhe, fontSize = 11.sp, lineHeight = 15.sp, color = SecundarioFin)
+        }
+        ValorEmLinhaFin(
+            valor = valor,
+            cor = cor,
+            maiorFonte = 18.sp,
+            menorFonte = 11.sp,
+            modifier = Modifier.weight(1.25f),
+            alinhamento = TextAlign.End
+        )
     }
+}
 
+// Mantém os centavos na mesma linha e ajusta a fonte à largura disponível.
+@Composable
+private fun ValorEmLinhaFin(
+    valor: String,
+    cor: Color,
+    maiorFonte: TextUnit,
+    menorFonte: TextUnit,
+    modifier: Modifier,
+    alinhamento: TextAlign = TextAlign.Start
+) {
+    Text(
+        text = valor,
+        modifier = modifier,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        autoSize = TextAutoSize.StepBased(minFontSize = menorFonte, maxFontSize = maiorFonte, stepSize = 1.sp),
+        fontWeight = FontWeight.Bold,
+        color = cor,
+        textAlign = alinhamento
+    )
 }
 
 // Reutiliza os icones ja presentes no projeto, sem novas dependencias.

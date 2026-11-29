@@ -72,7 +72,9 @@ data class AnimalExemplo(
     // Preserva a foto original para permitir refazer o enquadramento.
     val fotoOriginalUri: String? = null,
     // Guarda o instante do arquivamento para calcular os 30 dias.
-    val arquivadoEm: Long? = null
+    val arquivadoEm: Long? = null,
+// Guarda a data dos novos cadastros. Fichas antigas podem ficar sem data.
+    val dataCadastro: String? = null
 ) : java.io.Serializable {
     companion object {
         // Mantém a identificação do formato salvo no aparelho.
@@ -215,13 +217,16 @@ fun TelaAnimais(
                             color = TextoAnimais
                         )
 
+                        // Usa o mesmo marrom dos botões de Finanças e Agenda.
                         BotaoAcaoTitulo(
                             texto = "Adicionar",
-                            aoClicar = aoAdicionar
+                            aoClicar = aoAdicionar,
+                            usarMarrom = true
                         )
 
                     }
-                    Spacer(Modifier.height(24.dp))
+                    // Deixa mais respiro entre Animais e a barra de busca.
+                    Spacer(Modifier.height(28.dp))
                     // Pesquisa pelo nome e abre o filtro de disponibilidade.
                     OutlinedTextField(
                         value = busca,
@@ -351,91 +356,71 @@ fun TelaAnimais(
                         )
                     )
 
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(12.dp))
 
-                    // Filtros de espécie e acesso às fichas arquivadas.
+                    // Deixa a linha da busca dedicada aos filtros de espécie.
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf("Todos", "Cães", "Gatos").forEach { opcao ->
-                            val fotoFiltro = when (opcao) {
-                                "Cães" -> R.drawable.icondog
-                                "Gatos" -> R.drawable.iconcat
-                                else -> null
-                            }
-
+                            val selecionado = filtro == opcao
                             FilterChip(
-                                selected = filtro == opcao,
+                                selected = selecionado,
                                 onClick = { filtro = opcao },
-                                leadingIcon = if (fotoFiltro != null) {
-                                    {
-                                        Image(
-                                            painter = painterResource(fotoFiltro),
-                                            contentDescription = opcao,
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .clip(CircleShape),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    }
-                                } else null,
+                                modifier = Modifier.heightIn(min = 48.dp),
                                 label = {
                                     Text(
                                         text = opcao,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontSize = 14.sp,
+                                        fontWeight = if (selecionado) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
                                 shape = CircleShape,
-                                border = null,
+                                border = BorderStroke(1.dp, if (selecionado) CremeAnimais else BordaAnimais),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AmareloAnimais,
+                                    selectedContainerColor = CremeAnimais,
                                     selectedLabelColor = MarromAnimais,
-                                    containerColor = CremeAnimais,
+                                    containerColor = Color.White,
                                     labelColor = MarromAnimais
                                 )
                             )
                         }
-
-                        // Coloca o acesso às arquivadas depois de Gatos.
-                        AcessoArquivadasAnimais(aoAbrir = aoArquivadas)
-                    }
-
-                    Spacer(Modifier.height(18.dp))
-
-
-                    // Atualiza o contador conforme os filtros.
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Fichas do abrigo",
-                            fontSize = 18.sp,
-                            lineHeight = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextoAnimais
-                        )
-
-                        val total = animaisVisiveis.size
-
-                        Text(
-                            text = "$total ${
-                                if (total == 1) "ficha" else "fichas"
-                            }",
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MarromAnimais
-                        )
                     }
 
                     Spacer(Modifier.height(16.dp))
+
+                    // Agrupa o título e o contador e mantém as arquivadas na mesma linha.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Fichas do abrigo",
+                                fontSize = 18.sp,
+                                lineHeight = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextoAnimais
+                            )
+                            val total = animaisVisiveis.size
+                            Text(
+                                text = if (total == 1) "1 ficha" else "$total fichas",
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                color = MarromAnimais
+                            )
+                        }
+
+                        AcessoArquivadasAnimais(aoAbrir = aoArquivadas)
+                    }
+
+                    Spacer(Modifier.height(12.dp))
                 }
 
                 // Abre a ficha correspondente ao cartão selecionado.
@@ -680,8 +665,8 @@ private fun PreviaTelaAnimais() {
 private fun AcessoArquivadasAnimais(
     aoAbrir: () -> Unit
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally
+    Row(
+        verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
             onClick = aoAbrir,
@@ -691,7 +676,7 @@ private fun AcessoArquivadasAnimais(
                     contentDescription = "Abrir fichas arquivadas"
                 }
         ) {
-            Canvas(Modifier.size(26.dp)) {
+            Canvas(Modifier.size(20.dp)) {
                 val contorno = androidx.compose.ui.graphics.drawscope.Stroke(
                     width = 2.dp.toPx()
                 )
@@ -727,11 +712,10 @@ private fun AcessoArquivadasAnimais(
 
         // Somente o ícone acima é clicável.
         Text(
-            text = "Fichas\narquivadas",
-            fontSize = 11.sp,
-            lineHeight = 13.sp,
-            color = MarromAnimais,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            text = "Arquivadas",
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            color = MarromAnimais
         )
     }
 }

@@ -63,7 +63,7 @@ fun TelaRegistrarDoacao(ctx: ContextoAbrigo) {
 
     // Valida os campos da aba atual.
     val erroValor = if (dinheiro && centavosAbrigo(valor) == null) {
-        "Informe um valor maior que zero, como 200,00."
+        "Informe um valor maior que zero, como 1.200,00."
     } else null
 
     val erroTitulo = if (!dinheiro && tituloProduto.isBlank()) {
@@ -123,14 +123,9 @@ fun TelaRegistrarDoacao(ctx: ContextoAbrigo) {
         }
 
         if (dinheiro) {
-            CampoDoacao(
-                rotulo = "Valor *",
+            CampoValorFinanceiro(
                 valor = valor,
                 aoAlterar = { valor = it },
-                exemplo = "200,00",
-                teclado = KeyboardType.Decimal,
-                prefixo = "R$ ",
-                limite = 16,
                 erro = if (tentouSalvar) erroValor else null
             )
         } else {
@@ -344,9 +339,77 @@ fun TelaRegistrarDoacao(ctx: ContextoAbrigo) {
     }
 }
 
+// Padroniza o campo de valor dos registros de doação e despesa.
+@Composable
+internal fun CampoValorFinanceiro(
+    valor: String,
+    aoAlterar: (String) -> Unit,
+    erro: String? = null
+) {
+    CampoDoacao(
+        rotulo = "Valor *",
+        valor = valor,
+        aoAlterar = { digitado ->
+            normalizarValorFinanceiro(digitado)?.let(aoAlterar)
+        },
+        exemplo = "1.200,00",
+        teclado = KeyboardType.Decimal,
+        prefixo = "R$ ",
+        erro = erro,
+        transformar = MascaraMilharFinanceiro
+    )
+}
+
+// Mantém a quantia em um formato que centavosAbrigo já consegue salvar.
+private fun normalizarValorFinanceiro(texto: String): String? {
+    val valor = texto.trim().removePrefix("R$").trim()
+    val semMilhar = when {
+        // Aceita valores já formatados que foram colados no campo.
+        Regex("[0-9]{1,3}(\\.[0-9]{3})+(,[0-9]{0,2})?").matches(valor) ->
+            valor.replace(".", "")
+
+        // Alguns teclados numéricos apresentam ponto no lugar da vírgula.
+        '.' in valor && ',' !in valor -> valor.replace('.', ',')
+        else -> valor
+    }
+    val normalizado = if (semMilhar.startsWith(',')) "0$semMilhar" else semMilhar
+    return normalizado.takeIf { Regex("[0-9]{0,9}(,[0-9]{0,2})?").matches(it) }
+}
+
+// Mostra os pontos de milhar sem colocá-los no texto usado para o cálculo.
+private object MascaraMilharFinanceiro : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val original = text.text
+        val fimInteiros = original.indexOf(',').let { if (it < 0) original.length else it }
+        val paraExibicao = IntArray(original.length + 1)
+        val paraOriginal = mutableListOf(0)
+        val exibido = buildString {
+            original.forEachIndexed { indice, caractere ->
+                if (indice > 0 && indice < fimInteiros && (fimInteiros - indice) % 3 == 0) {
+                    append('.')
+                    paraOriginal.add(indice)
+                }
+                paraExibicao[indice] = length
+                append(caractere)
+                paraOriginal.add(indice + 1)
+            }
+            paraExibicao[original.length] = length
+        }
+
+        // Mantém o cursor e a seleção alinhados ao texto depois de inserir os pontos.
+        return TransformedText(
+            AnnotatedString(exibido),
+            object : OffsetMapping {
+                override fun originalToTransformed(offset: Int): Int = paraExibicao[offset]
+                override fun transformedToOriginal(offset: Int): Int = paraOriginal[offset]
+            }
+        )
+    }
+}
+
 // Campo editável com ícone opcional dentro do container, à direita.
 @Composable
-private fun CampoDoacao(
+internal fun CampoDoacao(
     rotulo: String,
     valor: String,
     aoAlterar: (String) -> Unit,
@@ -358,7 +421,8 @@ private fun CampoDoacao(
     erro: String? = null,
     relogio: Boolean = false,
     calendario: Boolean = false,
-    aoAbrirSeletor: (() -> Unit)? = null
+    aoAbrirSeletor: (() -> Unit)? = null,
+    transformar: VisualTransformation = VisualTransformation.None
 ) {
     OutlinedTextField(
         // O horário mantém apenas os números no texto editável.
@@ -385,7 +449,7 @@ private fun CampoDoacao(
         visualTransformation = when {
             relogio -> MascaraHorarioDoacao
             calendario -> MascaraDataDoacao
-            else -> VisualTransformation.None
+            else -> transformar
         },
         modifier = Modifier.fillMaxWidth(),
         label = { Text(rotulo) },
@@ -472,7 +536,7 @@ private fun IconeRelogioDoacao() {
     }
 }
 
-private fun horarioValidoDoacao(valor: String): Boolean =
+internal fun horarioValidoDoacao(valor: String): Boolean =
     Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
         .matches(normalizarHorarioDoacao(valor))
 
@@ -517,7 +581,7 @@ private object MascaraHorarioDoacao : VisualTransformation {
 }
 
 // Converte tanto a digitação quanto a escolha pelo relógio para HH:mm.
-private fun normalizarHorarioDoacao(valor: String): String {
+internal fun normalizarHorarioDoacao(valor: String): String {
     val numeros = valor.filter { it in '0'..'9' }
 
     return if (numeros.length == 4) {
@@ -570,7 +634,7 @@ private object MascaraDataDoacao : VisualTransformation {
 }
 
 // Padroniza a data digitada e a data escolhida pelo calendário.
-private fun normalizarDataDoacao(valor: String): String {
+internal fun normalizarDataDoacao(valor: String): String {
     val numeros = valor.filter { it in '0'..'9' }
 
     return if (numeros.length == 8) {

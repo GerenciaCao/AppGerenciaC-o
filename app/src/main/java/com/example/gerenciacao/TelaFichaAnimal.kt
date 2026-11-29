@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -52,15 +54,20 @@ fun TelaFichaAnimal(
     aoAgenda: () -> Unit,
     aoAdicionar: () -> Unit,
     aoEditar: () -> Unit,
-    aoAcompanharAdocao: () -> Unit,
+    aoAcompanharAdocao: (() -> Unit)? = null,
     corPelagem: String = animal.corPelagem,
     pesoPorte: String = animal.porte,
     comportamento: String = animal.comportamento,
     resumoAdocao: String = "",
     etapasAdocao: List<String> = emptyList(),
     aoArquivar: (() -> Unit)? = null,
-    aoRestaurar: (() -> Unit)? = null
+    aoRestaurar: (() -> Unit)? = null,
+    aoCriarArte: (() -> Unit)? = null,
+    aoAlterarSituacao: ((String) -> Unit)? = null
 ) {
+    // Fecha o menu ao trocar de ficha e mantém o estado em rotações de tela.
+    var editarSituacao by rememberSaveable(animal.id) { mutableStateOf(false) }
+
     // Controla os detalhes complementares e o acompanhamento na própria ficha.
     var adocaoAberta by rememberSaveable(animal.id) { mutableStateOf(false) }
 
@@ -120,12 +127,13 @@ fun TelaFichaAnimal(
         animal.medicamentos.takeIf { it.isNotBlank() }?.let { "Medicamentos em uso\n" + it },
         animal.historicoMedico.takeIf { it.isNotBlank() }
     ).joinToString("\n\n")
-    // Define a cor da disponibilidade cadastrada.
-    val corSituacao = when (animal.situacao) {
-        "Disponível" -> Color(0xFF96C665)
+    // Usa o mesmo texto e cor da situação que aparecem nos cartões da lista.
+    val situacaoAtual = normalizarSituacaoFicha(animal.situacao)
+    val corSituacao = when (situacaoAtual) {
+        "Disponível" -> Color(0xFFBCEB83)
         "Visita marcada" -> Color(0xFFFFDE83)
-        "Em tratamento" -> Color(0xFFFFBD83)
-        "Adotado" -> Color(0xFFFFAAAA)
+        "Em tratamento" -> Color(0xFFFFC48C)
+        "Adotado" -> Color(0xFFFFB0B0)
         else -> Color(0xFFE5DFD5)
     }
 
@@ -181,68 +189,21 @@ fun TelaFichaAnimal(
                 .background(FundoFicha)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Usa o mesmo padrão de retorno de Novo compromisso, sem outro fundo laranja.
-            Row(
-                modifier = Modifier
-                    // Ocupa toda a largura disponível.
-                    .fillMaxWidth()
-                    // Repete as margens das telas de ação do aplicativo.
+            // Deixa o botão de voltar sozinho acima da foto.
+            Box(
+                modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = 22.dp)
-                    // Separa o título do cabeçalho e da foto.
-                    .padding(top = 22.dp, bottom = 12.dp),
-                // Mantém nome, sexo e disponibilidade alinhados verticalmente.
-                verticalAlignment = Alignment.CenterVertically,
-                // Separa os elementos do título.
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(top = 22.dp, bottom = 12.dp)
             ) {
-                TituloMaiorFicha(
-                    // Mostra o nome do animal selecionado, em vez de Ficha Individual.
-                    titulo = animal.nome,
-                    // Mantém o símbolo junto ao nome em qualquer ficha.
-                    simboloSexo = simboloSexo,
-                    // Mantém a cor correspondente ao sexo cadastrado.
-                    corSexo = corSexo,
-                    // Usa a mesma seta de retorno das outras telas de ação.
-                    aoVoltar = aoVoltar,
-                    // Reserva o espaço restante para o nome.
-                    modifier = Modifier.weight(1f)
-                )
-
-
-
-                Surface(
-                    modifier = Modifier
-                        // Evita que uma situação longa ocupe o cabeçalho inteiro.
-                        .widthIn(max = 140.dp),
-                    // Mantém a etiqueta arredondada.
-                    shape = RoundedCornerShape(24.dp),
-                    // Usa a cor da disponibilidade do animal.
-                    color = corSituacao
-                ) {
-                    Text(
-                        // Exibe a situação real da ficha.
-                        text = animal.situacao,
-                        modifier = Modifier
-                            // Define o respiro interno da etiqueta.
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        // Mantém a etiqueta secundária ao nome.
-                        // Aumenta a leitura da disponibilidade.
-                        fontSize = 15.sp,
-                        // Permite quebrar a situação em mais de uma linha se necessário.
-                        lineHeight = 19.sp,
-                        // Destaca a disponibilidade.
-                        fontWeight = FontWeight.Bold,
-                        // Mantém contraste com a cor de fundo.
-                        color = MarromFicha
-                    )
-                }
+                BotaoVoltarPadrao(aoVoltar = aoVoltar)
             }
+
             // Apresenta a foto original em um recipiente padrão para todas as fichas.
             Surface(
                 // Mantém as margens e a altura iguais para todos os animais.
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp)
-                // Usa a mesma proporção do formulário e do editor.
-                    .padding(bottom = 20.dp).aspectRatio(4f / 3f),                // Arredonda os cantos do recipiente.
+                    // Usa a mesma proporção do formulário e do editor.
+                    .aspectRatio(4f / 3f),
                 shape = RoundedCornerShape(20.dp),
                 // Mantém um fundo neutro nas áreas não ocupadas pela foto.
                 color = Color(0xFF96D7F4),
@@ -313,9 +274,91 @@ fun TelaFichaAnimal(
                             )
                         }
                     }
+                    // Sobrepõe o lápis no canto da foto e abre a edição completa da ficha.
+                    if (!animal.arquivado) {
+                        FilledIconButton(
+                            onClick = aoEditar,
+                            modifier = Modifier.align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .semantics { contentDescription = "Editar ficha" },
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MarromFicha,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            IconeLapisFicha(Color.White)
+                        }
+                    }
                 }
             }
-            // Separa a fotografia dos dados com apenas uma linha horizontal.
+            // Mantém nome, sexo e situação juntos abaixo da foto.
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 22.dp)
+                    .padding(top = 10.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                NomeAnimalFicha(
+                    titulo = animal.nome,
+                    simboloSexo = simboloSexo,
+                    corSexo = corSexo,
+                    modifier = Modifier.weight(1f)
+                )
+                Box {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            modifier = Modifier.widthIn(max = 140.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            color = corSituacao
+                        ) {
+                            Text(
+                                text = situacaoAtual,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MarromFicha
+                            )
+                        }
+
+                        // O lápis alterna a disponibilidade sem abrir o formulário da ficha.
+                        if (aoAlterarSituacao != null && !animal.arquivado) {
+                            IconButton(
+                                onClick = { editarSituacao = true },
+                                modifier = Modifier.semantics {
+                                    contentDescription = "Editar situação do animal"
+                                }
+                            ) {
+                                IconeLapisFicha(MarromFicha)
+                            }
+
+                            DropdownMenu(
+                                expanded = editarSituacao,
+                                onDismissRequest = { editarSituacao = false }
+                            ) {
+                                SituacoesDaFicha.forEach { situacao ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                situacao,
+                                                fontWeight = if (situacao == situacaoAtual) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        onClick = {
+                                            editarSituacao = false
+                                            if (situacao != situacaoAtual) aoAlterarSituacao(situacao)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Separa o nome e a situação do cartão de dados do animal.
             HorizontalDivider(
                 // Mantém a linha alinhada ao conteúdo.
                 modifier = Modifier.padding(horizontal = 22.dp),
@@ -329,23 +372,36 @@ fun TelaFichaAnimal(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp)
                     .padding(top = 22.dp, bottom = 16.dp)
             ) {
-                TituloSecaoLeituraFicha("Dados do animal")
-                // Aproxima a primeira linha do título da seção.
-                Spacer(Modifier.height(8.dp))
-                LinhaLeituraFicha(
-                    // Identifica a espécie.
-                    titulo = "Espécie",
-                    // Mantém a nomenclatura singular na ficha.
-                    valor = when (animal.especie) {
-                        "Cães" -> "Cão"
-                        "Gatos" -> "Gato"
-                        else -> animal.especie
-                    }
-                )
-                LinhaLeituraFicha("Raça", animal.raca)
-                LinhaLeituraFicha("Idade", animal.idade)
-                LinhaLeituraFicha("Cor", corPelagem)
+                // Agrupa os dados da ficha em um cartão com as informações lado a lado.
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFE6DDD3))
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        TituloSecaoLeituraFicha("Dados do animal")
+                        Spacer(Modifier.height(8.dp))
 
+                        LinhaLeituraFicha(
+                            "Espécie",
+                            when (animal.especie) {
+                                "Cães" -> "Cão"
+                                "Gatos" -> "Gato"
+                                else -> animal.especie
+                            }
+                        )
+                        LinhaLeituraFicha("Raça", animal.raca)
+                        LinhaLeituraFicha("Idade", animal.idade)
+                        LinhaLeituraFicha("Sexo", animal.sexo)
+                        LinhaLeituraFicha("Status reprodutivo", castracao)
+
+                        // Exibe informações complementares quando estiverem preenchidas.
+                        if (corPelagem.isNotBlank()) LinhaLeituraFicha("Cor", corPelagem)
+                        if (pesoPorte.isNotBlank()) LinhaLeituraFicha("Porte", pesoPorte)
+                        if (comportamento.isNotBlank()) LinhaLeituraFicha("Comportamento", comportamento)
+                    }
+                }
                 // Separa os dados objetivos do texto sobre o animal.
                 Spacer(Modifier.height(28.dp))
                 TituloSecaoLeituraFicha("Sobre " + animal.nome)
@@ -378,15 +434,6 @@ fun TelaFichaAnimal(
                         color = MarromFicha
                     )
                 }
-                // Separa os cuidados do texto de apresentação.
-                Spacer(Modifier.height(28.dp))
-                TituloSecaoLeituraFicha("Saúde e cuidados")
-                // Aproxima as linhas do título.
-                Spacer(Modifier.height(8.dp))
-                LinhaLeituraFicha("Status reprodutivo", castracao)
-                // Mantém peso e porte juntos porque o cadastro atual fornece um único texto.
-                LinhaLeituraFicha("Porte", pesoPorte)
-                LinhaLeituraFicha("Comportamento", comportamento)
 
                 // Separa o histórico das informações de rotina.
                 Spacer(Modifier.height(28.dp))
@@ -444,73 +491,59 @@ fun TelaFichaAnimal(
                     }
                 }
 
-                // Mantém a adoção integrada à ficha, abaixo das informações de saúde.
-                Spacer(Modifier.height(28.dp))
-                TituloSecaoLeituraFicha("Adoção")
-                // Separa o título do resumo.
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    // Usa o acompanhamento recebido; não inventa interessados.
-                    text = resumoAdocao.ifBlank { "Nenhum acompanhamento informado." },
-                    // Mantém o resumo legível.
-                    fontSize = 16.sp,
-                    // Separa as linhas.
-                    lineHeight = 23.sp,
-                    // Mantém a informação secundária.
-                    color = Color(0xFF796B60)
-                )
-                // Separa o resumo do botão.
-                Spacer(Modifier.height(16.dp))
-                OutlinedButton(
-                    // Abre diretamente a tela de acompanhamento deste animal.
-                    onClick = aoAcompanharAdocao,
-                    enabled = !animal.arquivado,
-                    // Mantém o botão na largura do conteúdo.
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    // Mantém o formato aprovado no PDF.
-                    shape = RoundedCornerShape(14.dp),
-                    // Usa um contorno marrom discreto.
-                    border = BorderStroke(1.dp, MarromFicha),
-                    // Mantém o texto marrom sobre o fundo da ficha.
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MarromFicha)
-                ) {
-                    Text(
-                        // Define o título fixo do botão.
-                        text = "Acompanhar adoção",
-                        // Mantém o tamanho do texto dos botões.
-                        fontSize = 16.sp,
-                        // Destaca a ação.
-                        fontWeight = FontWeight.SemiBold
-                    )
+                // Mostra esta ação apenas quando o fluxo de adoção está disponível.
+                aoAcompanharAdocao?.let { abrirAdocoes ->
+                    // Mostra o resumo da adoção quando houver informações.
+                    Spacer(Modifier.height(16.dp))
+                    if (resumoAdocao.isNotBlank()) {
+                        Text(resumoAdocao, fontSize = 14.sp, color = MarromFicha)
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    // Separa o resumo do botão.
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedButton(
+                        // Abre diretamente a tela de acompanhamento deste animal.
+                        onClick = abrirAdocoes,
+                        enabled = !animal.arquivado,
+                        // Mantém o botão na largura do conteúdo.
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        // Mantém o formato aprovado no PDF.
+                        shape = RoundedCornerShape(14.dp),
+                        // Usa um contorno marrom discreto.
+                        border = BorderStroke(1.dp, MarromFicha),
+                        // Mantém o texto marrom sobre o fundo da ficha.
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MarromFicha)
+                    ) {
+                        Text(
+                            // Define o título fixo do botão.
+                            text = "Acompanhar adoção",
+                            // Mantém o tamanho do texto dos botões.
+                            fontSize = 16.sp,
+                            // Destaca a ação.
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
 
-                // Separa a ação principal do acompanhamento.
-                Spacer(Modifier.height(24.dp))
-                Button(
-                    // Abre o formulário de edição já existente.
-                    onClick = aoEditar,
-                    // Usa toda a largura com uma área de toque confortável.
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    // Mantém os cantos arredondados do PDF.
-                    shape = RoundedCornerShape(14.dp),
-                    // Usa o marrom como fundo da ação principal.
-                    colors = ButtonDefaults.buttonColors(
-                        // Define o fundo do botão.
-                        containerColor = MarromFicha,
-                        // Mantém contraste no texto.
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text(
-                        // Identifica a ação principal.
-                        text = "Editar ficha",
-                        // Mantém o texto legível.
-                        fontSize = 16.sp,
-                        // Destaca a ação.
-                        fontWeight = FontWeight.SemiBold
-                    )
+                // Abre a arte já preenchida com a foto e os dados desta ficha.
+                if (!animal.arquivado && aoCriarArte != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = aoCriarArte,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        // Usa fundo marrom e texto branco no botão de divulgação.
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MarromFicha,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("Criar arte para divulgação")
+                    }
                 }
-                Spacer(Modifier.height(12.dp))
+
+                Spacer(Modifier.height(16.dp))
 
                 if (animal.arquivado) {
                     Text(
@@ -556,67 +589,46 @@ fun TelaFichaAnimal(
 
 }
 
-// Aumenta apenas o título da ficha, preservando os títulos das outras telas.
+// Reaproveita o ícone de lápis nas duas ações de edição.
 @Composable
-private fun TituloMaiorFicha(
-    // Recebe o nome do animal selecionado.
-    titulo: String,
-    // Retorna à página que abriu a ficha.
-    aoVoltar: () -> Unit,
-    // Recebe o espaço disponível na linha do cabeçalho.
-    modifier: Modifier = Modifier,
-    // Recebe o símbolo referente ao sexo do animal selecionado.
-    simboloSexo: String = "",
-    // Recebe a cor do símbolo sem mudar a cor do nome.
-    corSexo: Color = MarromFicha
-) {
-    Row(
-        // Mantém altura confortável para tocar na seta.
-        modifier = modifier.heightIn(min = 56.dp),
-        // Centraliza a seta e o nome verticalmente.
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-
-        // Usa o mesmo botão de voltar das outras telas.
-        BotaoVoltarPadrao(
-            aoVoltar = aoVoltar
-        )
-
-        // Separa a seta do nome.
-        Spacer(Modifier.width(8.dp))
-        Text(
-            // Mostra o nome real do animal.
-            text = androidx.compose.ui.text.buildAnnotatedString {
-                // Mantém nome e símbolo dentro do mesmo texto, sem espaço flexível entre eles.
-                append(titulo)
-                if (simboloSexo.isNotEmpty()) {
-                    // Separa o símbolo do nome com somente um espaço.
-                    append(" ")
-                    // Aplica a cor e a medida somente ao símbolo.
-                    pushStyle(
-                        androidx.compose.ui.text.SpanStyle(
-                            // Mantém a cor correspondente ao sexo.
-                            color = corSexo,
-                            // Mantém o símbolo proporcional ao nome.
-                            fontSize = 28.sp
-                        )
-                    )
-                    append(simboloSexo)
-                    pop()
-                }
-            },
-            // Permite que nomes longos ocupem mais de uma linha.
-            modifier = Modifier.weight(1f),
-            // Aumenta somente o nome nesta ficha.
-            fontSize = 30.sp,
-            // Define o espaço entre linhas do nome.
-            lineHeight = 36.sp,
-            // Destaca o nome como título.
-            fontWeight = FontWeight.Bold,
-            // Mantém a cor principal da ficha.
-            color = MarromFicha
-        )
+private fun IconeLapisFicha(cor: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val lapis = Path().apply {
+            moveTo(size.width * 0.16f, size.height * 0.84f)
+            lineTo(size.width * 0.22f, size.height * 0.60f)
+            lineTo(size.width * 0.70f, size.height * 0.12f)
+            lineTo(size.width * 0.88f, size.height * 0.30f)
+            lineTo(size.width * 0.40f, size.height * 0.78f)
+            close()
+        }
+        drawPath(lapis, color = cor)
     }
+}
+
+// Mostra o nome com o símbolo do sexo no mesmo texto, mesmo quando quebra linha.
+@Composable
+private fun NomeAnimalFicha(
+    titulo: String,
+    simboloSexo: String,
+    corSexo: Color,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = androidx.compose.ui.text.buildAnnotatedString {
+            append(titulo)
+            if (simboloSexo.isNotEmpty()) {
+                append(" ")
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = corSexo, fontSize = 26.sp))
+                append(simboloSexo)
+                pop()
+            }
+        },
+        modifier = modifier,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        fontWeight = FontWeight.Bold,
+        color = MarromFicha
+    )
 }
 
 // Identifica uma seção sem criar caixas ou títulos gigantes.
@@ -869,15 +881,22 @@ private fun prepararTransparenciaFicha(
 @Composable
 private fun PreviaTelaFichaAnimal() {
     MaterialTheme {
+        val contexto = LocalContext.current
+        // Permite testar a troca em modo interativo sem gravar na lista do app.
+        var animal by remember {
+            mutableStateOf(
+                (criarAnimaisDemonstracao(contexto).firstOrNull() ?: AnimaisExemplo.first())
+                    .copy(situacao = "Disponível")
+            )
+        }
         TelaFichaAnimal(
-            // Usa a foto de demonstração quando o modo estiver ativo.
-            animal = criarAnimaisDemonstracao(LocalContext.current).firstOrNull() ?: AnimaisExemplo.first(),
+            animal = animal,
+            aoAlterarSituacao = { animal = animal.copy(situacao = it) },
             aoVoltar = {},
             aoInicio = {},
             aoAgenda = {},
             aoAdicionar = {},
-            aoEditar = {},
-            aoAcompanharAdocao = {}
+            aoEditar = {}
         )
     }
 }

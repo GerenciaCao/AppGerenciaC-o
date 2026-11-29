@@ -80,22 +80,21 @@ fun TelaInformacoesAbrigo(ctx: ContextoAbrigo, abrigo: AbrigoRede?, conectado: B
                         }
                     }
                 }
-                // Conectar atualiza a aba Suas conexoes, sem alterar a equipe do proprio abrigo.
+                // Adiciona ou remove o abrigo da lista de favoritos.
                 item {
                     if (conectado) {
                         CartaoRestante(VerdeRestante) {
-                            Text("✓ Nas suas conexões", fontWeight = FontWeight.Bold, color = TextoRestante)
-                            Text("Este abrigo aparece na aba Suas conexões.", fontSize = 13.sp, color = MarromRestante)
+                            Text("★ Nos seus favoritos", fontWeight = FontWeight.Bold, color = TextoRestante)
                         }
-                        TextButton(onClick = { confirmarRemocao = true }) { Text("Remover conexão", color = MarromRestante) }
-                    } else BotaoRestante("Conectar-se") { aoDefinirConexao(true) }
+                        TextButton(onClick = { confirmarRemocao = true }) { Text("Remover dos favoritos", color = MarromRestante) }
+                    } else BotaoRestante("Adicionar aos favoritos") { aoDefinirConexao(true) }
                 }
             }
         }
     }
-    // Exige confirmacao antes de retirar um abrigo das conexoes locais.
+    // Confirma a remoção do abrigo da lista de favoritos.
     if (confirmarRemocao && abrigo != null) AlertDialog(onDismissRequest = { confirmarRemocao = false },
-        title = { Text("Remover conexão?") }, text = { Text("${abrigo.nome} deixará de aparecer na aba Suas conexões.") },
+        title = { Text("Remover dos favoritos?") }, text = { Text("${abrigo.nome} será removido dos seus favoritos.") },
         confirmButton = { TextButton(onClick = { confirmarRemocao = false; aoDefinirConexao(false) }) { Text("Remover") } },
         dismissButton = { TextButton(onClick = { confirmarRemocao = false }) { Text("Cancelar") } })
 }

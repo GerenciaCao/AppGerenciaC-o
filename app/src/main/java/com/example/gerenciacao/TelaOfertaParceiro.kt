@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -23,11 +24,26 @@ fun linkOfertaValidoAbrigo(link: String): Boolean = runCatching {
 @Composable
 fun TelaOfertaParceiro(ctx: ContextoAbrigo) {
     val oferta = catalogoLoja(ctx.dados.ofertas).firstOrNull { it.id == ctx.dados.ofertaId }
+    val exemploServico = oferta?.let { ServicosDemonstracaoLoja[it.id] }
     val navegador = LocalUriHandler.current
     var aviso by rememberSaveable { mutableStateOf<String?>(null) }
     BaseRestante(ctx, "Oferta do parceiro", aba = "Loja") {
         if (oferta == null) Text("Oferta indisponível.")
-        else {
+        else if (exemploServico != null) {
+            // Mostra o mesmo estabelecimento e a mesma foto do cartão de Serviços.
+            CartaoRestante(CremeRestante) {
+                Image(
+                    painter = painterResource(exemploServico.foto),
+                    contentDescription = "Foto ilustrativa de ${oferta.parceiro}",
+                    modifier = Modifier.fillMaxWidth().height(160.dp),
+                    contentScale = ContentScale.Crop
+                )
+                Text(oferta.parceiro, fontWeight = FontWeight.Bold)
+                Text(oferta.titulo)
+                Text(exemploServico.endereco)
+            }
+            Text("Estabelecimento fictício para demonstração.")
+        } else {
             if (oferta.id.startsWith("vitrine-demo-")) CartaoRestante(CremeRestante) {
                 Text("Exemplo de catálogo: o preço é ilustrativo e não representa uma oferta comercial real.")
             }

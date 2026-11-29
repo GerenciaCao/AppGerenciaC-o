@@ -30,20 +30,26 @@ fun diasRestantesArquivoAnimal(
     return ((restante + DIA_ARQUIVO_MS - 1) / DIA_ARQUIVO_MS).toInt()
 }
 
+// Compartilha as situações válidas entre os formulários e o lápis da ficha.
+internal val SituacoesDaFicha = listOf("Disponível", "Em tratamento", "Adotado", "Visita marcada")
+
+// Converte a antiga situação No abrigo para a opção padrão das fichas.
+internal fun normalizarSituacaoFicha(situacao: String?): String =
+    SituacoesDaFicha.firstOrNull { it.equals(situacao?.trim(), ignoreCase = true) } ?: "Disponível"
+
 // Inicia o prazo de arquivos antigos sem data e remove os vencidos.
 fun prepararArquivosAnimais(
     animais: List<AnimalExemplo>,
     agora: Long = System.currentTimeMillis()
 ): ArrayList<AnimalExemplo> {
     val preparados = animais.map { animal ->
-        when {
-            animal.arquivado && animal.arquivadoEm == null ->
-                animal.copy(arquivadoEm = agora)
-
-            !animal.arquivado && animal.arquivadoEm != null ->
-                animal.copy(arquivadoEm = null)
-
-            else -> animal
+        // Atualiza registros existentes sem descartar o prazo de arquivamento.
+        val situacao = normalizarSituacaoFicha(animal.situacao)
+        val arquivadoEm = if (animal.arquivado) animal.arquivadoEm ?: agora else null
+        if (situacao != animal.situacao || arquivadoEm != animal.arquivadoEm) {
+            animal.copy(situacao = situacao, arquivadoEm = arquivadoEm)
+        } else {
+            animal
         }
     }
 

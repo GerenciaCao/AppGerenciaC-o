@@ -342,15 +342,16 @@ private const val MOSTRAR_ADICIONAR_FLUTUANTE = false
 @Composable
 fun BotaoAcaoTitulo(
     texto: String,
-    aoClicar: () -> Unit
+    aoClicar: () -> Unit,
+    usarMarrom: Boolean = false
 ) {
     Button(
         onClick = aoClicar,
         modifier = Modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(24.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color(0xFFFFB21C),
-            contentColor = Color(0xFF432818)
+            containerColor = if (usarMarrom) Color(0xFF432818) else Color(0xFFFFB21C),
+            contentColor = if (usarMarrom) Color.White else Color(0xFF432818)
         )
     ) {
         Text(

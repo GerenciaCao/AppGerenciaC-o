@@ -31,6 +31,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,28 +53,269 @@ val LocalAbrirLoja = staticCompositionLocalOf<() -> Unit> { {} }
 private val ImagensIndividuaisLoja: Map<String, Int?> = mapOf(
     "vitrine-demo-racao" to R.drawable.pedigree, // Mostra a embalagem de ração no banner.
     "vitrine-demo-umido" to R.drawable.loja_alimento_umido, // Mostra o sachê no cartão de R$ 5,99.
-    "vitrine-demo-petisco" to R.drawable.pedigree, // Sua imagem ja existente.
-    "vitrine-demo-banho" to null,        // Ex.: R.drawable.banho_tosa
-    "vitrine-demo-spa" to null           // Ex.: R.drawable.spa_bichinhos
+    "vitrine-demo-petisco" to R.drawable.pedigree // Sua imagem ja existente.
 )
 
 // Exemplos ilustrativos do molde; seus valores nao representam ofertas comerciais reais.
 private val OfertasDemonstrativasLoja = listOf(
-    OfertaAbrigo(id = "vitrine-demo-racao", especieAlvo = "Cães", titulo = "Sachê Pedigree Carne", categoria = "Alimentação", parceiro = "Parceiro de exemplo", centavos = 6990L,
+    OfertaAbrigo(id = "vitrine-demo-racao", especieAlvo = "Cães", titulo = "Sachê Pedigree Carne", categoria = "Alimentação", parceiro = "Parceiro de exemplo", centavos = 499L,
         descricao = "Para cães adultos de raças pequenas. Embalagem de 100 g."),
     OfertaAbrigo(id = "vitrine-demo-umido", especieAlvo = "Gatos", titulo = "Sachê Whiskas", categoria = "Alimentação", parceiro = "Parceiro de exemplo", centavos = 599L,
         descricao = "Para gatos adultos. Embalagem de 85 g."),
     OfertaAbrigo(id = "vitrine-demo-petisco", titulo = "Sachê Pedigree Carne", categoria = "Alimentação", parceiro = "Exemplo de catálogo", centavos = 499L,
-        descricao = "Para cães adultos de raças pequenas. Embalagem de 100 g."),
-    OfertaAbrigo(id = "vitrine-demo-banho", titulo = "Banho e tosa", categoria = "Serviços", parceiro = "Prestador de exemplo", tipo = "Serviço", centavos = 7999L,
-        descricao = "Serviço demonstrativo. Confirme o atendimento, o preço real e as condições com o prestador."),
-    OfertaAbrigo(id = "vitrine-demo-spa", titulo = "Spa para bichinhos", categoria = "Serviços", parceiro = "Prestador de exemplo", tipo = "Serviço", centavos = 7999L,
-        descricao = "Serviço demonstrativo com imagem ilustrativa. Confirme condições e disponibilidade com o prestador.")
+        descricao = "Para cães adultos de raças pequenas. Embalagem de 100 g.")
 )
 
-// Os detalhes recebem exatamente os dados do cartao, incluindo os exemplos apresentados primeiro.
-fun catalogoLoja(ofertasCadastradas: List<OfertaAbrigo>): List<OfertaAbrigo> =
-    OfertasDemonstrativasLoja.filter { exemplo -> ofertasCadastradas.none { it.id == exemplo.id } } + ofertasCadastradas
+// Vincula cada anúncio à sua foto original em assets, usando um ID estável.
+private fun produtoDaPastaLoja(
+    id: String,
+    caminho: String,
+    titulo: String,
+    categoria: String,
+    centavos: Long,
+    especie: String = ""
+): Pair<OfertaAbrigo, String> = OfertaAbrigo(
+    id = "catalogo-assets-$id",
+    titulo = titulo,
+    categoria = categoria,
+    especieAlvo = especie,
+    parceiro = "Catálogo demonstrativo",
+    descricao = "Item demonstrativo do catálogo.",
+    // Usa centavos para exibir e filtrar o preço de demonstração.
+    centavos = centavos
+) to caminho
+
+// Os caminhos seguem os nomes das pastas e arquivos copiados para assets.
+private val ProdutosDaPastaLoja = listOf(
+    // Alimentação.
+    produtoDaPastaLoja(
+        "racao-para-gatos-em-embalagem-laranja",
+        "itens_loja/Alimentação_/racaolaranja.jpg",
+        "Ração para gatos em embalagem laranja", "Alimentação", 3490L, "Gatos"
+    ),
+    produtoDaPastaLoja(
+        "racao-para-gatos-em-embalagem-rosa",
+        "itens_loja/Alimentação_/racaorosa.jpg",
+        "Ração para gatos em embalagem rosa", "Alimentação", 3290L, "Gatos"
+    ),
+    produtoDaPastaLoja(
+        "racao-osmon-de-atum-para-gatos",
+        "itens_loja/Alimentação_/racaoverde.jpg",
+        "Ração Osmon de atum para gatos", "Alimentação", 6990L, "Gatos"
+    ),
+    produtoDaPastaLoja(
+        "racao-para-caes",
+        "itens_loja/Alimentação_/racaovermelha.jpg",
+        "Ração para cães", "Alimentação", 4290L, "Cães"
+    ),
+
+    // Acessórios.
+    produtoDaPastaLoja(
+        "caixa-de-transporte-branca",
+        "itens_loja/Brinquedos e acessórios_/05228f5545482a9f2c8ad6c6b70a32d4.jpg",
+        "Caixa de transporte branca", "Acessórios", 11990L, "Ambos"
+    ),
+    produtoDaPastaLoja(
+        "coleira-vermelha",
+        "itens_loja/Brinquedos e acessórios_/209ac092ef3f03942a4dc75d8a648bf5.jpg",
+        "Coleira vermelha", "Acessórios", 2490L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "caixa-de-transporte-cinza",
+        "itens_loja/Brinquedos e acessórios_/20dd7549687595c68e12dca11d0f7ad8.jpg",
+        "Caixa de transporte cinza", "Acessórios", 12990L, "Ambos"
+    ),
+    produtoDaPastaLoja(
+        "comedouro-de-inox-conico",
+        "itens_loja/Brinquedos e acessórios_/331040cb8b57881b547b9c788896d9df.jpg",
+        "Comedouro de inox cônico", "Acessórios", 1990L, "Ambos"
+    ),
+    produtoDaPastaLoja(
+        "comedouro-de-inox-com-base-preta",
+        "itens_loja/Brinquedos e acessórios_/3579f52d192a5cac121b9f9f2c54dc35.jpg",
+        "Comedouro de inox com base preta", "Acessórios", 2990L, "Ambos"
+    ),
+    produtoDaPastaLoja(
+        "guia-retratil-preta",
+        "itens_loja/Brinquedos e acessórios_/49d229f314e20247462da87e33bf97b6.jpg",
+        "Guia retrátil preta", "Acessórios", 5490L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "guia-curta-preta",
+        "itens_loja/Brinquedos e acessórios_/6570b1e2077c4073e89bbfc1f439d331.jpg",
+        "Guia curta preta", "Acessórios", 1990L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "cama-acolchoada-cinza",
+        "itens_loja/Brinquedos e acessórios_/caminha.jpg",
+        "Cama acolchoada cinza", "Acessórios", 8990L, "Ambos"
+    ),
+    produtoDaPastaLoja(
+        "cama-estampada-com-estrelas",
+        "itens_loja/Brinquedos e acessórios_/ceb1f0d4a2867a03b4eec6002ca58c66.jpg",
+        "Cama estampada com estrelas", "Acessórios", 9990L, "Ambos"
+    ),
+    produtoDaPastaLoja(
+        "guia-retratil-branca",
+        "itens_loja/Brinquedos e acessórios_/colera.jpg",
+        "Guia retrátil branca", "Acessórios", 4990L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "coleira-marrom",
+        "itens_loja/Brinquedos e acessórios_/coleramarrom.jpg",
+        "Coleira marrom", "Acessórios", 2990L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "comedouro-redondo-de-inox",
+        "itens_loja/Brinquedos e acessórios_/d1f7780d93d225ed068eebef52bb50c8.jpg",
+        "Comedouro redondo de inox", "Acessórios", 1590L, "Ambos"
+    ),
+    produtoDaPastaLoja(
+        "comedouro-elevado-de-inox",
+        "itens_loja/Brinquedos e acessórios_/potinho.jpg",
+        "Comedouro elevado de inox", "Acessórios", 2590L, "Ambos"
+    ),
+
+    // Brinquedos.
+    produtoDaPastaLoja(
+        "pelucia-de-dinossauro",
+        "itens_loja/Brinquedos e acessórios_/af6f4443e7e5d83bbeaadc8ca9ffe627.jpg",
+        "Pelúcia de dinossauro", "Brinquedos", 2490L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "bola-verde-texturizada",
+        "itens_loja/Brinquedos e acessórios_/bolinha.jpg",
+        "Bola verde texturizada", "Brinquedos", 1990L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "bola-vermelha-com-pontas",
+        "itens_loja/Brinquedos e acessórios_/e2896cfff9f543d7b0b43beeb58ce5c8.jpg",
+        "Bola vermelha com pontas", "Brinquedos", 1790L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "bola-amarela-com-estampa-de-patas",
+        "itens_loja/Brinquedos e acessórios_/e92b26d7dc551e6d82e7bbfe5336d95a.jpg",
+        "Bola amarela com estampa de patas", "Brinquedos", 1690L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "bola-vermelha-texturizada",
+        "itens_loja/Brinquedos e acessórios_/ec6d4a387273af9843e605ce06e04aab.jpg",
+        "Bola vermelha texturizada", "Brinquedos", 1890L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "mordedor-de-corda-em-forma-de-osso",
+        "itens_loja/Brinquedos e acessórios_/ossinhopelucia.jpg",
+        "Mordedor de corda em forma de osso", "Brinquedos", 2290L, "Cães"
+    ),
+
+    // Higiene.
+    produtoDaPastaLoja(
+        "borrifador-de-higiene",
+        "itens_loja/Higiene e Limpeza_/borrifador.jpg",
+        "Borrifador de higiene", "Higiene", 1490L
+    ),
+    produtoDaPastaLoja(
+        "spray-de-higiene-para-caes",
+        "itens_loja/Higiene e Limpeza_/borrifador1.jpg",
+        "Spray de higiene para cães", "Higiene", 2990L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "condicionador-pet",
+        "itens_loja/Higiene e Limpeza_/condicionador.jpg",
+        "Condicionador pet", "Higiene", 2790L
+    ),
+    produtoDaPastaLoja(
+        "shampoo-pet",
+        "itens_loja/Higiene e Limpeza_/shampoo.jpg",
+        "Shampoo pet", "Higiene", 2490L
+    ),
+    produtoDaPastaLoja(
+        "tapetes-higienicos-azuis-em-pacote",
+        "itens_loja/Higiene e Limpeza_/tapetinho.jpg",
+        "Tapetes higiênicos azuis em pacote", "Higiene", 3690L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "tapete-higienico-azul-com-borda",
+        "itens_loja/Higiene e Limpeza_/tapetinho1.jpg",
+        "Tapete higiênico azul com borda", "Higiene", 3290L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "tapetes-higienicos-rosa",
+        "itens_loja/Higiene e Limpeza_/tapetinhorosa.jpg",
+        "Tapetes higiênicos rosa", "Higiene", 3890L, "Cães"
+    ),
+    produtoDaPastaLoja(
+        "areia-sanitaria-vetdiet",
+        "itens_loja/Alimentação_/racao.jpg",
+        "Areia sanitária Vetdiet", "Higiene", 2990L, "Gatos"
+    ),
+    produtoDaPastaLoja(
+        "areia-sanitaria-ecosand",
+        "itens_loja/Alimentação_/racao1.jpg",
+        "Areia sanitária Ecosand", "Higiene", 3490L, "Gatos"
+    ),
+
+    // Saúde.
+    produtoDaPastaLoja(
+        "produto-de-saude-em-pote-branco",
+        "itens_loja/Saúde_/1d9e02aa6b0e85b77e9f45970e535696.jpg",
+        "Produto de saúde em pote branco", "Saúde", 4490L
+    ),
+    produtoDaPastaLoja(
+        "produto-de-saude-em-conta-gotas-ambar",
+        "itens_loja/Saúde_/2e439946e519f76fea743e65dfea4928.jpg",
+        "Produto de saúde em conta-gotas âmbar", "Saúde", 3890L
+    ),
+    produtoDaPastaLoja(
+        "produto-de-saude-em-caixa-branca",
+        "itens_loja/Saúde_/6e50dae6b729314cdaa3c61fca1796a2.jpg",
+        "Produto de saúde em caixa branca", "Saúde", 2990L
+    ),
+    produtoDaPastaLoja(
+        "suplemento-puretaurine",
+        "itens_loja/Saúde_/82f011e1ec4c27d29d60da2e348fbe6e.jpg",
+        "Suplemento PureTaurine", "Saúde", 7990L, "Gatos"
+    ),
+    produtoDaPastaLoja(
+        "produto-de-saude-em-frasco-com-caixa",
+        "itens_loja/Saúde_/87d2936d1b5860dd0d3607b19eff8c21.jpg",
+        "Produto de saúde em frasco com caixa", "Saúde", 4590L
+    ),
+    produtoDaPastaLoja(
+        "produto-de-saude-em-conta-gotas-cinza",
+        "itens_loja/Saúde_/c1e6cb59b85505c55bd84cff77504096.jpg",
+        "Produto de saúde em conta-gotas cinza", "Saúde", 3490L
+    ),
+    produtoDaPastaLoja(
+        "produto-de-saude-em-frasco-gotejador",
+        "itens_loja/Saúde_/colirio.jpg",
+        "Produto de saúde em frasco gotejador", "Saúde", 2490L
+    ),
+    produtoDaPastaLoja(
+        "produto-de-saude-em-cartela",
+        "itens_loja/Saúde_/dea9d2d582df1f2c96bb32003cf2eb5c.jpg",
+        "Produto de saúde em cartela", "Saúde", 3290L
+    ),
+    produtoDaPastaLoja(
+        "suplemento-proanimal-para-caes-e-gatos",
+        "itens_loja/Saúde_/remedio.jpg",
+        "Suplemento ProAnimal para cães e gatos", "Saúde", 5990L, "Ambos"
+    )
+)
+
+// Compartilha o catálogo com os filtros e resolve a foto pelo ID do cartão.
+private val OfertasDaPastaLoja = ProdutosDaPastaLoja.map { it.first }
+private val FotosDaPastaLoja = ProdutosDaPastaLoja.associate { (oferta, caminho) ->
+    oferta.id to caminho
+}
+
+// Os detalhes recebem os dados do mesmo catálogo usado na vitrine.
+fun catalogoLoja(ofertasCadastradas: List<OfertaAbrigo>): List<OfertaAbrigo> {
+    val cadastradas = ofertasCadastradas.filterNot { it.ehServicoDemonstrativoAntigo() }
+    val idsCadastrados = cadastradas.map { it.id }.toSet()
+    return (OfertasDemonstrativasLoja + OfertasDaPastaLoja + OfertasServicosDemonstracaoLoja)
+        .filterNot { it.id in idsCadastrados } + cadastradas
+}
 
 // Preserva a assinatura anterior e combina busca, categoria e tipo.
 fun filtrarCatalogoLoja(ofertas: List<OfertaAbrigo>, busca: String, tipo: String, categoria: String): List<OfertaAbrigo> = ofertas.filter {
@@ -106,7 +349,7 @@ private val TextoLoja = Color(0xFF41201F)
 fun TelaLoja(ctx: ContextoAbrigo) {
     // Guarda a categoria de serviço aberta ao tocar em um banner.
     var servicoSelecionado by rememberSaveable { mutableStateOf<String?>(null) }
-    // Guarda o título do produto para apresentar o aviso de redirecionamento.
+    // Guarda o ID do produto para apresentar o aviso ou os dados do catálogo.
     var anuncioExterno by rememberSaveable { mutableStateOf<String?>(null) }
     var busca by rememberSaveable { mutableStateOf("") }
     var tipo by rememberSaveable { mutableStateOf("Produtos") }
@@ -163,10 +406,12 @@ fun TelaLoja(ctx: ContextoAbrigo) {
             ctx.abrir("oferta_parceiro")
         } else {
             // Apresenta o aviso ao tocar em um anúncio de produto.
-            anuncioExterno = oferta.titulo
+            anuncioExterno = oferta.id
         }
     }
 
+    // O leitor atual de fotos também carrega imagens empacotadas como recursos Android.
+    val pacoteApp = LocalContext.current.packageName
     if (tipo == "Serviços" && servicoSelecionado == "Clínicas veterinárias") {
         val clinicas = catalogo.filter {
             val texto = (it.titulo + " " + it.categoria).lowercase(java.util.Locale.ROOT)
@@ -176,22 +421,22 @@ fun TelaLoja(ctx: ContextoAbrigo) {
                             texto.contains("clinic")
                     )
         }.map { oferta ->
+            val exemplo = ServicosDemonstracaoLoja[oferta.id]
             EstabelecimentoClinicaVeterinaria(
                 id = oferta.id,
                 nome = oferta.parceiro,
-                fotoUri = oferta.imagemUri
+                endereco = exemplo?.endereco.orEmpty(),
+                fotoUri = oferta.imagemUri ?: exemplo?.let { "android.resource://$pacoteApp/${it.foto}" }
             )
         }
         TelaClinicasVeterinarias(
             estabelecimentos = clinicas,
+            localizacao = "Exemplos com endereços ilustrativos",
             aoVoltar = { servicoSelecionado = null; busca = "" },
             aoInicio = { ctx.principal("inicio") },
             aoAnimais = { ctx.principal("animais") },
             aoAdicionar = { ctx.principal("adicionar") },
-            aoAgenda = { ctx.principal("agenda") },
-            aoAbrirServico = { id ->
-                catalogo.firstOrNull { it.id == id }?.let { abrir(it) }
-            }
+            aoAgenda = { ctx.principal("agenda") }
         )
         return
     }
@@ -201,22 +446,22 @@ fun TelaLoja(ctx: ContextoAbrigo) {
             val texto = (it.titulo + " " + it.categoria).lowercase(java.util.Locale.ROOT)
             it.tipo == "Serviço" && (texto.contains("banho") || texto.contains("tosa"))
         }.map { oferta ->
+            val exemplo = ServicosDemonstracaoLoja[oferta.id]
             EstabelecimentoBanhoTosa(
                 id = oferta.id,
                 nome = oferta.parceiro,
-                fotoUri = oferta.imagemUri
+                endereco = exemplo?.endereco.orEmpty(),
+                fotoUri = oferta.imagemUri ?: exemplo?.let { "android.resource://$pacoteApp/${it.foto}" }
             )
         }
         TelaBanhoTosa(
             estabelecimentos = estabelecimentos,
+            localizacao = "Exemplos com endereços ilustrativos",
             aoVoltar = { servicoSelecionado = null; busca = "" },
             aoInicio = { ctx.principal("inicio") },
             aoAnimais = { ctx.principal("animais") },
             aoAdicionar = { ctx.principal("adicionar") },
-            aoAgenda = { ctx.principal("agenda") },
-            aoAbrirServico = { id ->
-                catalogo.firstOrNull { it.id == id }?.let { abrir(it) }
-            }
+            aoAgenda = { ctx.principal("agenda") }
         )
         return
     }
@@ -379,36 +624,35 @@ fun TelaLoja(ctx: ContextoAbrigo) {
                     }
                 }
                 if (exibindoResultados) {
-                    TextButton(onClick = voltarParaVitrine) {
-                        Text(
-                            text = "← Voltar para a vitrine",
-                            color = TextoLoja,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    // Identifica os filtros definidos pelo banner.
+                    // Mantém o filtro e o botão de voltar na mesma linha abaixo das abas.
                     val resumoFiltro = listOfNotNull(
                         categoria.takeIf { it != "Todas" },
                         especieProduto.takeIf { it.isNotBlank() }
                     ).joinToString(" · ")
 
-                    if (resumoFiltro.isNotBlank()) {
-                        Surface(
-                            color = Color(0xFFE7F4FE),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = "Filtro: $resumoFiltro",
-                                modifier = Modifier.padding(
-                                    horizontal = 12.dp,
-                                    vertical = 8.dp
-                                ),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF285484)
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        BotaoVoltarPadrao(
+                            aoVoltar = voltarParaVitrine,
+                            descricao = "Voltar para a vitrine"
+                        )
+
+                        if (resumoFiltro.isNotBlank()) {
+                            Surface(
+                                color = Color(0xFFE7F4FE),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = "Filtro: $resumoFiltro",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF285484)
+                                )
+                            }
                         }
                     }
                 }
@@ -580,8 +824,9 @@ fun TelaLoja(ctx: ContextoAbrigo) {
         )
     }
 
-    // Mostra o destino previsto sem depender de internet na apresentação.
-    anuncioExterno?.let { tituloProduto ->
+    // Mostra os dados dos itens locais ou o aviso de redirecionamento dos demais.
+    catalogo.firstOrNull { it.id == anuncioExterno }?.let { produto ->
+        val doCatalogoLocal = produto.id in FotosDaPastaLoja
         AlertDialog(
             // Permite fechar ao tocar fora do aviso ou usar o botão Voltar.
             onDismissRequest = { anuncioExterno = null },
@@ -590,19 +835,33 @@ fun TelaLoja(ctx: ContextoAbrigo) {
             shape = RoundedCornerShape(24.dp),
             title = {
                 Text(
-                    text = "Você vai para o site do parceiro",
+                    text = if (doCatalogoLocal) produto.titulo else "Você vai para o site do parceiro",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextoLoja
                 )
             },
             text = {
-                Column(
+                if (doCatalogoLocal) {
+                    // O catálogo local funciona com as fotos empacotadas no app.
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FotoModeloLoja(produto, Modifier.fillMaxWidth().height(180.dp))
+                        Text(produto.categoria, color = TextoLoja)
+                        // Informa que o preço usado no catálogo é de demonstração.
+                        produto.centavos?.let { valor ->
+                            Text(
+                                text = "${reaisAbrigo(valor)} · preço ilustrativo",
+                                color = TextoLoja,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                } else Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         // Identifica o anúncio selecionado.
-                        text = tituloProduto,
+                        text = produto.titulo,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextoLoja
@@ -737,8 +996,8 @@ private fun CartaoProdutoNovaLoja(
                         color = MarromRestante
                     )
                 }
+                // Mostra o preço do produto usando o formato em reais da Loja.
                 Text(
-                    // Mantém o valor cadastrado ou a orientação para consultar.
                     text = oferta.centavos?.let(::reaisAbrigo) ?: "Consultar valor",
                     // Destaca o preço.
                     fontSize = 19.sp,
@@ -749,7 +1008,7 @@ private fun CartaoProdutoNovaLoja(
                 )
                 Text(
                     // Explica a ação de tocar no cartão do anúncio.
-                    text = "Ver no site do parceiro ↗",
+                    text = if (oferta.id in FotosDaPastaLoja) "Ver produto" else "Ver no site do parceiro ↗",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -764,13 +1023,28 @@ private fun CartaoProdutoNovaLoja(
 private fun FotoModeloLoja(oferta: OfertaAbrigo, modifier: Modifier, banner: Boolean = false) {
     val fotoCadastrada = fotoMiniaturaAdocao(oferta.imagemUri)
     val recursoIndividual = ImagensIndividuaisLoja[oferta.id]
+
+    // Abre a foto local uma vez por cartão e mantém o suporte a R.drawable.
+    val contexto = LocalContext.current
+    val caminho = FotosDaPastaLoja[oferta.id]
+    val imagemLocal = remember(contexto, caminho) {
+        caminho?.let { arquivo ->
+            runCatching {
+                contexto.assets.open(arquivo).use { entrada ->
+                    android.graphics.BitmapFactory.decodeStream(entrada)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+    }
     val espacoImagem = if (banner) 4.dp else 6.dp
     Box(modifier.background(Color.White), contentAlignment = Alignment.Center) {
         when {
             // Imagem escolhida no formulario de anuncio, quando existir.
             fotoCadastrada != null -> Image(fotoCadastrada, oferta.titulo,
                 Modifier.fillMaxSize().padding(espacoImagem), contentScale = ContentScale.Fit)
-            // Imagem que voce vinculou manualmente na tabela acima.
+            imagemLocal != null -> Image(imagemLocal, oferta.titulo,
+                Modifier.fillMaxSize().padding(espacoImagem), contentScale = ContentScale.Fit)
+            // Imagem já cadastrada em drawable.
             recursoIndividual != null -> Image(painterResource(recursoIndividual), oferta.titulo,
                 Modifier.fillMaxSize().padding(espacoImagem), contentScale = ContentScale.Fit)
             // Mantem o espaco do cartao enquanto a imagem individual ainda nao foi adicionada.
@@ -823,10 +1097,28 @@ private fun PainelFiltrosModeloLoja(catalogo: List<OfertaAbrigo>, categoriaAtual
     }
 }
 
-// Previa da composicao baseada no molde enviado.
-@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+// Mostra a tela inicial da Loja no painel de prévia.
+@Preview(name = "Loja", showBackground = true, widthDp = 360, heightDp = 800)
 @Composable
-private fun PreviewTelaLoja() { MaterialTheme { TelaLoja(contextoPreviewRestante()) } }
+private fun PreviewTelaLoja() {
+    MaterialTheme {
+        TelaLoja(contextoPreviewRestante())
+    }
+}
+
+// Mostra o aviso do WhatsApp já aberto, sem precisar tocar no botão.
+@Preview(name = "Contato pelo WhatsApp", showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewContatoWhatsAppLoja() {
+    MaterialTheme {
+        AvisoContatoWhatsAppServico(
+            nomeParceiro = "Canto das Patas",
+            aoFechar = {}
+        )
+    }
+}
+
+
 // Apresenta o banner inteiro, respeitando a proporção original da imagem.
 // O container completo pode ser tocado para abrir a categoria.
 @Composable

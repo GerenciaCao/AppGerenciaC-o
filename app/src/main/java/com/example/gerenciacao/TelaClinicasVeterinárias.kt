@@ -46,7 +46,6 @@ fun TelaClinicasVeterinarias(
     aoAnimais: () -> Unit,
     aoAdicionar: () -> Unit,
     aoAgenda: () -> Unit,
-    aoAbrirServico: (String) -> Unit,
     localizacao: String = ""
 ) {
     var busca by rememberSaveable { mutableStateOf("") }
@@ -210,7 +209,7 @@ fun TelaClinicasVeterinarias(
                                     contentColor = TextoClinicasVeterinarias
                                 )
                             ) {
-                                Text("Agendar consulta", fontWeight = FontWeight.Bold)
+                                Text("Entrar em contato", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -228,24 +227,9 @@ fun TelaClinicasVeterinarias(
         }
     }
 
-    // Não confirma reservas sem uma integração de horários com o prestador.
-    val selecionado = estabelecimentos.firstOrNull { it.id == estabelecimentoSelecionado }
-    if (selecionado != null) {
-        AlertDialog(
-            onDismissRequest = { estabelecimentoSelecionado = null },
-            title = { Text(selecionado.nome) },
-            text = { Text("Consulte os horários e as condições diretamente com o parceiro. Nenhum agendamento foi confirmado.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    estabelecimentoSelecionado = null
-                    aoAbrirServico(selecionado.id)
-                }) { Text("Ver clínica", color = TextoClinicasVeterinarias) }
-            },
-            dismissButton = {
-                TextButton(onClick = { estabelecimentoSelecionado = null }) { Text("Cancelar") }
-            },
-            containerColor = Color(0xFFFFF8F4)
-        )
+    // Apresenta o destino do contato e mantém a pessoa na lista de serviços.
+    estabelecimentos.firstOrNull { it.id == estabelecimentoSelecionado }?.let { selecionado ->
+        AvisoContatoWhatsAppServico(selecionado.nome) { estabelecimentoSelecionado = null }
     }
     aviso?.let { MensagemRestante(it) { aviso = null } }
 }
@@ -262,7 +246,7 @@ private fun PreviaTelaClinicasVeterinarias() {
                 EstabelecimentoClinicaVeterinaria("preview-3", "Veterinária Vida Pet", "Praça de exemplo, 10", 10.0, 4.8)
             ),
             aoVoltar = {}, aoInicio = {}, aoAnimais = {},
-            aoAdicionar = {}, aoAgenda = {}, aoAbrirServico = {},
+            aoAdicionar = {}, aoAgenda = {},
             localizacao = "Endereço de exemplo"
         )
     }

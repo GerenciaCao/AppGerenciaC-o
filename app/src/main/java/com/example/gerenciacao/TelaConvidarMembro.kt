@@ -1,10 +1,7 @@
 package com.example.gerenciacao
 
-import android.content.Intent
 import android.util.Patterns
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -90,8 +86,6 @@ fun TelaConvidarMembro(
             fotoUri != original?.fotoUri
     // Reutiliza a confirmação de descarte do aplicativo.
     val protegerSaida = protegerRascunhoNoCabecalho(alterado)
-    // Acessa o seletor de arquivos do Android.
-    val contexto = LocalContext.current
     // Carrega uma miniatura da foto fora da interface.
     val foto = lembrarFotoMeuPerfil(fotoUri)
     // Mantém a restrição de cadastro para administradores.
@@ -99,21 +93,11 @@ fun TelaConvidarMembro(
     // Converte a opção escolhida em uma função reconhecida pelo aplicativo.
     val funcao = FuncaoAbrigo.values().firstOrNull { it.name == funcaoNome }
 
-    val escolherFoto = rememberLauncherForActivityResult(
-        // Abre o seletor de documentos para permitir acesso persistente à imagem.
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                // Mantém a permissão de leitura para mostrar a foto na lista depois.
-                contexto.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }.onSuccess {
-                fotoUri = uri.toString()
-            }.onFailure {
-                erro = "Não foi possível manter o acesso a essa foto. Escolha outra imagem."
-            }
-        }
-    }
+    // Mantém a foto no formulário até salvar o cadastro ou a edição do integrante.
+    val abrirOpcoesFoto = lembrarAcaoEscolherFotoPessoa(
+        aoSelecionar = { fotoUri = it },
+        aoFalhar = { erro = it }
+    )
 
     // Aplica a mesma confirmação ao botão de voltar do Android.
     BackHandler { protegerSaida { ctx.voltar() } }
@@ -180,8 +164,8 @@ fun TelaConvidarMembro(
                     )
                 } else {
                     Surface(
-                        // Abre a galeria ao tocar na área da foto.
-                        onClick = { escolherFoto.launch(arrayOf("image/*")) },
+                        // Oferece câmera e galeria ao tocar na área da foto.
+                        onClick = abrirOpcoesFoto,
                         // Padroniza o tamanho do recipiente da foto.
                         modifier = Modifier.align(Alignment.CenterHorizontally).size(116.dp),
                         // Arredonda a área de imagem.
@@ -235,7 +219,7 @@ fun TelaConvidarMembro(
                     if (fotoUri != null) {
                         TextButton(
                             // Permite trocar a imagem já selecionada.
-                            onClick = { escolherFoto.launch(arrayOf("image/*")) },
+                            onClick = abrirOpcoesFoto,
                             // Centraliza a ação abaixo da fotografia.
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) { Text("Alterar foto") }

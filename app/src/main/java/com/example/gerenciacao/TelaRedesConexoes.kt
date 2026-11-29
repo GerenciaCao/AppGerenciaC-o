@@ -28,14 +28,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Define o azul do cabeçalho de Redes e Conexões.
+// Define o azul do cabeçalho de Abrigos.
 private val AzulCabecalhoRedes = Color(0xFF8AC8FC)
 // Define a cor do filtro Todos.
 private val AzulEscuroRedes = Color(0xFF285483)
-// Define a cor do filtro Suas conexões.
+// Define a cor do filtro Favoritos.
 private val MarromEscuroRedes = Color(0xFF493020)
 
-// A lista Todos e a lista Suas conexoes sao dois estados da mesma tela, nao telas duplicadas.
+// Alterna entre todos os abrigos e os favoritos salvos.
 @Composable
 fun TelaRedesConexoes(ctx: ContextoAbrigo, abrigos: List<AbrigoRede>, conexoes: Set<String>, aoAbrirAbrigo: (String) -> Unit) {
     var busca by rememberSaveable { mutableStateOf("") }
@@ -46,13 +46,13 @@ fun TelaRedesConexoes(ctx: ContextoAbrigo, abrigos: List<AbrigoRede>, conexoes: 
     var ordem by rememberSaveable { mutableStateOf("Distância") }
     var filtrosAbertos by rememberSaveable { mutableStateOf(false) }
     val quantidadeFiltros = (if (cidade != "Todas") 1 else 0) + (if (raio > 0) 1 else 0) + (if (vagas) 1 else 0)
-    val resultados = filtrarRedes(abrigos, conexoes, aba == "Suas conexões", busca, cidade, raio, vagas, ordem)
-    EstruturaRedes(ctx, "Redes e Conexões") {
+    val resultados = filtrarRedes(abrigos, conexoes, aba == "Favoritos", busca, cidade, raio, vagas, ordem)
+    EstruturaRedes(ctx, "Abrigos") {
         // A lista e virtualizada para nao montar todos os cartoes ao mesmo tempo.
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                TituloPaginaPadrao("Redes e Conexões", ctx.voltar)
+                TituloPaginaPadrao("Abrigos", ctx.voltar)
                 // Separa o título da busca, mantendo o respiro das outras telas.
                 Spacer(Modifier.height(24.dp))
                 OutlinedTextField(
@@ -123,13 +123,13 @@ fun TelaRedesConexoes(ctx: ContextoAbrigo, abrigos: List<AbrigoRede>, conexoes: 
                     // Mantém os dois filtros lado a lado.
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("Todos", "Suas conexões").forEach { opcao ->
+                    listOf("Todos", "Favoritos").forEach { opcao ->
                         // Mantém uma cor própria para cada opção.
                         val corAba = if (opcao == "Todos") AzulEscuroRedes else MarromEscuroRedes
                         FilterChip(
                             // Indica qual lista está sendo exibida.
                             selected = aba == opcao,
-                            // Alterna entre todos os abrigos e as conexões adicionadas.
+                            // Alterna entre todos os abrigos e os favoritos.
                             onClick = { aba = opcao },
                             // Mostra o nome da opção.
                             label = {
@@ -149,7 +149,7 @@ fun TelaRedesConexoes(ctx: ContextoAbrigo, abrigos: List<AbrigoRede>, conexoes: 
                                 // Mantém o contorno na cor do botão.
                                 color = corAba
                             ),
-                            // Mantém Todos azul-escuro e Suas conexões marrom.
+                            // Mantém Todos azul-escuro e Favoritos marrom.
                             colors = FilterChipDefaults.filterChipColors(
                                 // Define o fundo do botão não selecionado.
                                 containerColor = corAba,
@@ -182,12 +182,25 @@ fun TelaRedesConexoes(ctx: ContextoAbrigo, abrigos: List<AbrigoRede>, conexoes: 
             }
             if (resultados.isEmpty()) item {
                 CartaoRestante(CremeRestante) {
-                    Text(if (aba == "Suas conexões" && conexoes.isEmpty()) "Você ainda não adicionou uma conexão." else "Nenhum abrigo corresponde à busca e aos filtros.", fontWeight = FontWeight.SemiBold)
-                    Text(if (aba == "Suas conexões" && conexoes.isEmpty()) "Abra Todos, escolha um abrigo e toque em Conectar-se." else "Tente outro nome ou limpe os filtros.")
+                    Text(if (aba == "Favoritos" && conexoes.isEmpty()) "Você ainda não tem abrigos favoritos." else "Nenhum abrigo corresponde à busca e aos filtros.", fontWeight = FontWeight.SemiBold)
+                    Text(if (aba == "Favoritos" && conexoes.isEmpty()) "Abra a ficha de um abrigo e toque em Adicionar aos favoritos." else "Tente outro nome ou limpe os filtros.")
+                    val semFavoritos = aba == "Favoritos" && conexoes.isEmpty()
                     TextButton(onClick = {
-                        busca = ""; cidade = "Todas"; raio = 0; vagas = false
-                        if (conexoes.isEmpty()) aba = "Todos"
-                    }) { Text("Limpar busca e filtros", color = MarromRestante) }
+                        // Volta à lista geral quando ainda não há favoritos.
+                        if (semFavoritos) {
+                            aba = "Todos"
+                        } else {
+                            busca = ""
+                            cidade = "Todas"
+                            raio = 0
+                            vagas = false
+                        }
+                    }) {
+                        Text(
+                            if (semFavoritos) "Ver todos os abrigos" else "Limpar busca e filtros",
+                            color = MarromRestante
+                        )
+                    }
                 }
             }
 
@@ -234,21 +247,11 @@ private fun CartaoAbrigoRede(abrigo: AbrigoRede, conectado: Boolean, abrir: () -
                 Text(abrigo.nome, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextoRestante)
                 Text("${abrigo.bairro} · ${abrigo.cidade}", fontSize = 11.sp, lineHeight = 15.sp, color = MarromRestante)
                 Text(distanciaRede(abrigo), fontSize = 11.sp, color = MarromRestante)
-                Text(
-                    // Mostra a descrição cadastrada para este abrigo.
-                    text = abrigo.descricao,
-                    // Define o tamanho do texto.
-                    fontSize = 12.sp,
-                    // Define o espaço entre as linhas.
-                    lineHeight = 17.sp,
-                    // Limita o resumo a duas linhas.
-                    maxLines = 2,
-                    // Mostra reticências quando a descrição for maior.
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    // Mantém a cor dos textos do cartão.
-                    color = TextoRestante
-                )
-                if (conectado) Text("Sua conexão", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF2F7051))
+
+                // Marca os abrigos salvos com uma estrela e um rótulo legível.
+                if (conectado) {
+                    Text("★ Favorito", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MarromRestante)
+                }
             }
             Spacer(Modifier.width(6.dp))
             Icon(painterResource(R.drawable.inicio_seta), null, Modifier.size(15.dp), tint = MarromRestante)

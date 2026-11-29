@@ -1,5 +1,6 @@
 package com.example.gerenciacao
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
@@ -38,6 +39,9 @@ import kotlinx.coroutines.flow.collect
 
 // GERENCIACÃO — NOVO PROJETO
 // Splash Screen reaproveitada do projeto original.
+
+// Permite reativar as telas de adoção quando o acompanhamento voltar ao app.
+private const val FLUXO_ADOCAO_ATIVO = false
 
 class MainActivity : ComponentActivity() {
 
@@ -162,8 +166,12 @@ class MainActivity : ComponentActivity() {
                 var origemAcompanhamento by rememberSaveable { mutableStateOf("adocoes") }
                 // Permite voltar à ficha quando Adoções for aberta por ela.
                 var origemAdocoes by rememberSaveable { mutableStateOf("animais") }
+                // Guarda de onde a ficha do animal foi aberta, para a seta voltar
                 var origemFicha by rememberSaveable { mutableStateOf("animais") }
+                // Guarda o estado de cada tela ao navegar pelo aplicativo.
                 val estadoLista = rememberSaveableStateHolder()
+                // Compartilha a visibilidade dos valores entre Finanças e Histórico.
+                var ocultarValoresFin by rememberSaveable { mutableStateOf(false) }
                 // A rede de conexoes e separada da equipe e das permissoes do proprio abrigo.
                 var abrigoRedeSelecionadoId by rememberSaveable { mutableStateOf<String?>(null) }
                 var conexoesRede by rememberSaveable { mutableStateOf(arrayListOf("cantinho-focinhos")) }
@@ -171,15 +179,36 @@ class MainActivity : ComponentActivity() {
                 /* Dados adicionais ficam apenas no estado local salvo pelo Android.
                 var dadosRestantes by rememberSaveable { mutableStateOf(dadosRestantesExemplo(animais)) }*/
 
-                // Mantém os dados existentes e acrescenta o compromisso demonstrativo uma única vez.
+                // Reabre a Agenda salva no aparelho, inclusive depois de reiniciar.
+                val agendaSalva = remember(contextoDemonstracao) {
+                    runCatching { LembretesAgenda.carregarCompromissos(contextoDemonstracao) }
+                }
+                var avisoAgenda by remember { mutableStateOf<String?>(null) }
                 var dadosRestantes by rememberSaveable {
+                    val base = dadosRestantesExemplo(animais)
+                    val compromissosSalvos = agendaSalva.getOrNull()
                     mutableStateOf(
-                        adicionarCompromissoApresentacao(
-                            dados = dadosRestantesExemplo(animais),
-                            animais = animais
-                        )
+                        if (compromissosSalvos != null) base.copy(compromissos = compromissosSalvos)
+                        else adicionarCompromissoApresentacao(dados = base, animais = animais)
                     )
                 }
+
+                // Criar, reagendar ou excluir um compromisso atualiza o armazenamento e os alarmes.
+                LaunchedEffect(contextoDemonstracao) {
+                    if (agendaSalva.isFailure) {
+                        avisoAgenda = "Não foi possível ler a agenda salva. Os dados existentes foram preservados."
+                    } else {
+                        snapshotFlow { dadosRestantes.compromissos }.collect { compromissos ->
+                            val resultado = withContext(Dispatchers.IO) {
+                                runCatching { LembretesAgenda.salvarCompromissos(contextoDemonstracao, compromissos) }
+                            }
+                            if (resultado.isFailure) {
+                                avisoAgenda = "Não foi possível salvar a agenda ou atualizar seus lembretes."
+                            }
+                        }
+                    }
+                }
+                avisoAgenda?.let { mensagem -> MensagemRestante(mensagem) { avisoAgenda = null } }
 
                 // Atualiza somente os títulos antigos dos lançamentos demonstrativos.
                 LaunchedEffect(Unit) {
@@ -204,8 +233,7 @@ class MainActivity : ComponentActivity() {
 
 
                 var pilhaRestante by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-                // Acrescenta o exemplo também quando o Android restaura dados de uma execução anterior.
-                // A função verifica o ID antes de inserir, evitando duplicação.
+                // Atualiza a foto de demonstração sem repor compromissos excluídos.
                 LaunchedEffect(MODO_DEMONSTRACAO) {
                     // Carrega a foto do abrigo definida nos dados de demonstração.
                     dadosRestantes = adicionarFotoAbrigoDemonstracao(
@@ -213,12 +241,6 @@ class MainActivity : ComponentActivity() {
                         contexto = contextoDemonstracao,
                         // Mantém os dados atuais do aplicativo.
                         dados = dadosRestantes
-                    )
-                    dadosRestantes = adicionarCompromissoApresentacao(
-                        // Usa os registros atuais, incluindo os que já estavam salvos.
-                        dados = dadosRestantes,
-                        // Relaciona a vacinação à Lua da lista atual.
-                        animais = animais
                     )
                 }
                 val abrirRestante: (String) -> Unit = { destino ->
@@ -361,6 +383,11 @@ class MainActivity : ComponentActivity() {
                             compromissos = dadosRestantes.compromissos,
                             // Compartilha as fichas e fotos com a agenda do Início.
                             animais = animais,
+                            // Abre um novo compromisso a partir das ações rápidas do Início.
+                            aoNovoCompromisso = {
+                                dadosRestantes = dadosRestantes.copy(editarCompromissoId = null)
+                                abrirRestante("novo_compromisso")
+                            },
                             // Abre os mesmos detalhes utilizados na agenda completa.
                             aoAbrirCompromisso = { id ->
                                 // Identifica o compromisso escolhido.
@@ -404,8 +431,8 @@ class MainActivity : ComponentActivity() {
                                 origemNovaFicha = "inicio"
                                 telaAtual = "nova_ficha"
                             },
-                                    // Conta apenas os animais ativos que ainda estão no abrigo.
-                                    totalAnimaisNoAbrigo = animais.count {
+                            // Conta apenas os animais ativos que ainda estão no abrigo.
+                            totalAnimaisNoAbrigo = animais.count {
                                 !it.arquivado && it.situacao != "Adotado"
                             },
                             // Usa a capacidade cadastrada em Meu abrigo.
@@ -425,8 +452,10 @@ class MainActivity : ComponentActivity() {
                             aoAgenda = { telaAtual = "agenda" },
                             aoVoltarInicio = { telaAtual = "inicio" },
                             aoAdocoes = {
-                                origemAdocoes = "animais"
-                                telaAtual = "adocoes"
+                                if (FLUXO_ADOCAO_ATIVO) {
+                                    origemAdocoes = "animais"
+                                    telaAtual = "adocoes"
+                                }
                             },
                             aoArquivadas = { telaAtual = "fichas_arquivadas" },
                             aoCadastrarAnimal = {
@@ -480,7 +509,7 @@ class MainActivity : ComponentActivity() {
                         )
 
                         // Mantem a busca e os filtros do painel ao alternar entre destinos.
-                        "adocoes" -> estadoLista.SaveableStateProvider("adocoes") {
+                        "adocoes" -> if (FLUXO_ADOCAO_ATIVO) estadoLista.SaveableStateProvider("adocoes") {
                             TelaAdocoes(
                                 animais = animais,
                                 processos = processosAdocao,
@@ -499,9 +528,11 @@ class MainActivity : ComponentActivity() {
                                     telaAtual = "acompanhar_adocao"
                                 }
                             )
+                        } else {
+                            LaunchedEffect(Unit) { telaAtual = "animais" }
                         }
                         // Resolve sempre o processo e o animal atuais pelo ID.
-                        "acompanhar_adocao" -> {
+                        "acompanhar_adocao" -> if (FLUXO_ADOCAO_ATIVO) {
                             // Ao vir da ficha, usa o animal selecionado, mesmo sem processo.
                             val processoPeloId = processosAdocao.firstOrNull {
                                 it.id == processoSelecionadoId
@@ -575,6 +606,8 @@ class MainActivity : ComponentActivity() {
                                 // Volta à lista se a ficha foi removida ou arquivada.
                                 LaunchedEffect(idAnimal) { telaAtual = "animais" }
                             }
+                        } else {
+                            LaunchedEffect(Unit) { telaAtual = "animais" }
                         }
                         // Usa uma unica tela para qualquer animal escolhido, inclusive novas fichas.
                         "ficha_animal" -> {
@@ -635,20 +668,40 @@ class MainActivity : ComponentActivity() {
                                         origemAdicionar = "ficha_animal"
                                         telaAtual = "adicionar"
                                     },
-                                    aoAcompanharAdocao = {
-                                        // Abre a lista de processos mostrada na primeira imagem.
-                                        origemAdocoes = "ficha_animal"
-                                        telaAtual = "adocoes"
-                                    },
+                                    aoAcompanharAdocao = if (FLUXO_ADOCAO_ATIVO) {
+                                        {
+                                            origemAdocoes = "ficha_animal"
+                                            telaAtual = "adocoes"
+                                        }
+                                    } else null,
                                     aoEditar = {
                                         animalEmEdicaoId = animal.id
                                         telaAtual = "editar_ficha"
+                                    },
+                                    // Mantém a ficha na pilha de navegação ao abrir a arte.
+                                    aoCriarArte = { abrirRestante("criar_postagem_ficha") },
+                                    // Atualiza a ficha compartilhada e dispara o salvamento local já existente.
+                                    aoAlterarSituacao = { situacao ->
+                                        if (situacao in SituacoesDaFicha) {
+                                            animais = ArrayList(animais.map { ficha ->
+                                                if (ficha.id == animal.id && !ficha.arquivado) {
+                                                    ficha.copy(situacao = situacao)
+                                                } else {
+                                                    ficha
+                                                }
+                                            })
+                                        }
                                     }
                                 )
                             } else {
                                 LaunchedEffect(animalSelecionadoId) { telaAtual = "animais" }
                             }
                         }
+                        // Carrega na primeira prévia o animal da ficha que abriu a tela.
+                        "criar_postagem_ficha" -> estadoLista.SaveableStateProvider("criar_postagem_ficha") {
+                            TelaCriarPostagem(contextoRestante, animalInicialId = animalSelecionadoId)
+                        }
+
                         // Edita o registro escolhido e devolve a ficha atualizada ao detalhe.
                         "editar_ficha" -> {
                             val animal = animais.firstOrNull { it.id == animalEmEdicaoId && !it.arquivado }
@@ -763,9 +816,20 @@ class MainActivity : ComponentActivity() {
                             TelaAgendaIntegrada(contextoRestante)
                         }
                         // Preserva o periodo e o filtro quando o usuario troca de tela.
-                        "financas" -> estadoLista.SaveableStateProvider("financas") {
+                        "financas", "historico_financeiro" -> estadoLista.SaveableStateProvider(telaAtual) {
+                            val noHistorico = telaAtual == "historico_financeiro"
+
                             TelaFinancas(
                                 lancamentos = dadosRestantes.lancamentos,
+                                historico = noHistorico,
+                                aoAbrirHistorico = { telaAtual = "historico_financeiro" },
+                                aoVoltar = {
+                                    telaAtual = if (noHistorico) "financas" else "inicio"
+                                },
+                                ocultar = ocultarValoresFin,
+                                aoAlternarVisibilidade = {
+                                    ocultarValoresFin = !ocultarValoresFin
+                                },
                                 aoRegistrarDoacao = { abrirRestante("registrar_doacao") },
                                 aoRegistrarDespesa = { abrirRestante("registrar_despesa") },
                                 aoRelatorios = { abrirRestante("relatorios") },
@@ -1045,4 +1109,205 @@ fun carregarImagemSemMargem(
             imagem.asImageBitmap()
         }
     }
+}
+
+// Reúne aqui os dados da demonstração usados na abertura do aplicativo.
+// Habilita os animais fictícios usados na apresentação do protótipo.
+// Quando houver integração real, substitua a origem dos dados pela API.
+const val MODO_DEMONSTRACAO = true
+
+// Cria os animais com fotos locais, sem consultar banco ou rede.
+// Os IDs fixos preservam os vínculos entre animal, ficha e compromissos.
+fun criarAnimaisDemonstracao(contexto: Context): ArrayList<AnimalExemplo> {
+    // Permite desativar a carga de exemplos sem excluir telas.
+    if (!MODO_DEMONSTRACAO) return arrayListOf()
+
+    // Monta um endereço de imagem que os carregadores atuais já conseguem abrir.
+    fun fotoDrawable(nome: String): String =
+        "android.resource://" + contexto.packageName + "/drawable/" + nome
+
+    return arrayListOf(
+        AnimalExemplo(
+            // Identificador estável deste animal fictício.
+            id = "demo-lua",
+            // Nome exibido na lista e na ficha.
+            nome = "Lua",
+            // Idade usada na demonstração.
+            idade = "2 anos",
+            // Situação apresentada na etiqueta.
+            situacao = "Disponível",
+            // Categoria utilizada pelo filtro de espécies.
+            especie = "Gatos",
+            // Raça informada na ficha.
+            raca = "SRD",
+            // Sexo apresentado na ficha.
+            sexo = "Fêmea",
+            // Situação reprodutiva usada na demonstração.
+            castrado = true,
+            // Imagem já existente no drawable; troque iconcat pela foto desejada.
+            fotoUri = fotoDrawable("gato1"),
+            // Descrição fictícia exibida na ficha individual.
+            sobre = "Lua é uma gatinha carinhosa, curiosa e tranquila. Gosta de companhia e de brincar.",
+            // Não inventa registros clínicos para a demonstração.
+            historicoMedico = "",
+            // Mantém a ficha visível na lista de animais.
+            arquivado = false
+        ),
+        AnimalExemplo(
+            // Identificador estável do segundo animal fictício.
+            id = "demo-bento",
+            // Nome apresentado nas telas.
+            nome = "Bento",
+            // Idade usada no exemplo.
+            idade = "5 anos",
+            // Situação apresentada na etiqueta.
+            situacao = "Disponível",
+            // Categoria do filtro de espécies.
+            especie = "Cães",
+            // Raça apresentada na ficha.
+            raca = "SRD",
+            // Sexo apresentado na ficha.
+            sexo = "Macho",
+            // Situação reprodutiva do exemplo.
+            castrado = true,
+            // Imagem local já existente; troque icondog pela foto do Bento.
+            fotoUri = fotoDrawable("dog1"),
+            // Descrição ilustrativa do animal.
+            sobre = "Bento é um cão companheiro e sociável. Gosta de passear e receber carinho.",
+            // Mantém o histórico vazio até haver informação.
+            historicoMedico = "",
+            // Mantém a ficha ativa na lista.
+            arquivado = false
+        ),
+        AnimalExemplo(
+            // Preserva Mel como exemplo para o protótipo atual.
+            id = "demo-mel",
+            // Nome apresentado na lista.
+            nome = "Mel",
+            // Idade ilustrativa.
+            idade = "1 ano",
+            // Demonstra outra situação da ficha.
+            situacao = "Visita marcada",
+            // Permite filtrar por cães.
+            especie = "Cães",
+            // Raça utilizada no exemplo.
+            raca = "SRD",
+            // Sexo utilizado no exemplo.
+            sexo = "Fêmea",
+            // Castração não informada neste exemplo.
+            castrado = null,
+            // Mel permanece sem imagem até você fornecer uma foto específica.
+            fotoUri = null,
+            // Descrição fictícia da ficha.
+            sobre = "Mel é brincalhona e gosta de companhia.",
+            // Mantém o histórico sem dados fictícios de atendimento.
+            historicoMedico = "",
+            // Mantém a ficha visível.
+            arquivado = false
+        ),
+        AnimalExemplo(
+            // Mantém o animal utilizado no processo demonstrativo de adoção.
+            id = "demo-tico",
+            // Nome utilizado pelo protótipo.
+            nome = "Tico",
+            // Idade ilustrativa.
+            idade = "3 anos",
+            // Preserva a situação adotado já usada no aplicativo.
+            situacao = "Adotado",
+            // Categoria ilustrativa.
+            especie = "Cães",
+            // Raça ilustrativa.
+            raca = "SRD",
+            // Sexo ilustrativo.
+            sexo = "Macho",
+            // Castração não informada.
+            castrado = null,
+            // Aguarda uma foto específica para este animal.
+            fotoUri = null,
+            // Descrição do registro demonstrativo.
+            sobre = "Tico é um animal fictício usado para demonstrar o acompanhamento da adoção.",
+            // Mantém o histórico vazio.
+            historicoMedico = "",
+            // Ficha continua visível para demonstrar o filtro Adotado.
+            arquivado = false
+        )
+    )
+}
+
+// Cria o perfil com uma foto inicial apenas para a demonstração.
+fun criarPerfilDemonstracao(contexto: Context): DadosMeuPerfil {
+    return DadosMeuPerfil(
+        // Usa a imagem emy.jpeg que já existe no drawable.
+        // Troque "emy" pelo nome de outra foto, sem a extensão.
+        fotoUri = if (MODO_DEMONSTRACAO) {
+            "android.resource://" + contexto.packageName + "/drawable/persona"
+        } else {
+            null
+        }
+    )
+}
+
+// Cadastra a vacinação fictícia usada na apresentação do protótipo.
+fun adicionarCompromissoApresentacao(
+    // Recebe os registros atuais para preservar os demais compromissos.
+    dados: DadosRestantes,
+    // Permite relacionar o compromisso à ficha e à foto da Lua.
+    animais: List<AnimalExemplo>
+): DadosRestantes {
+    // Ativa este cadastro automático somente no modo de demonstração.
+    if (!MODO_DEMONSTRACAO) return dados
+
+    // Usa um identificador fixo para evitar compromissos duplicados.
+    val idExemplo = "demo-vacinacao-lua-04122026"
+
+    // Preserva o compromisso existente e as alterações feitas nele.
+    if (dados.compromissos.any { it.id == idExemplo }) return dados
+
+    val compromisso = CompromissoAbrigo(
+        // Identifica este compromisso de demonstração.
+        id = idExemplo,
+        // Define o nome que aparece na agenda e no aviso da tela inicial.
+        titulo = "Vacinação da Lua",
+        // Aplica a categoria Cuidados e sua identificação verde.
+        tipo = "Cuidados",
+        // Marca o compromisso para 4 de dezembro de 2026.
+        data = "04/12/2026",
+        // Define o horário ilustrativo da vacinação.
+        horario = "14:00",
+        // Vincula a Lua cadastrada para exibir sua foto no compromisso.
+        animalId = animais.firstOrNull {
+            it.id == "demo-lua" || it.nome.equals("Lua", ignoreCase = true)
+        }?.id,
+        // Define um local ilustrativo para a demonstração.
+        local = "Abrigo Esperança",
+        // Identifica o registro como fictício.
+        observacoes = "Vacinação fictícia para demonstração do aplicativo."
+    )
+
+    // Acrescenta o compromisso sem apagar os outros dados.
+    return dados.copy(compromissos = dados.compromissos + compromisso)
+
+}
+
+// Acrescenta a foto fictícia do abrigo somente na demonstração.
+fun adicionarFotoAbrigoDemonstracao(
+    // Identifica os recursos de imagem do aplicativo.
+    contexto: Context,
+    // Recebe os dados atuais para preservar os cadastros.
+    dados: DadosRestantes
+): DadosRestantes {
+    // Preserva uma foto já cadastrada e não interfere fora da demonstração.
+    if (!MODO_DEMONSTRACAO || !dados.abrigo.fotoUri.isNullOrBlank()) {
+        return dados
+    }
+
+    return dados.copy(
+        // Mantém as informações existentes do abrigo.
+        abrigo = dados.abrigo.copy(
+            // Usa a imagem fictícia salva no drawable.
+            fotoUri = "android.resource://" +
+                    contexto.packageName +
+                    "/" + R.drawable.abrigopersona
+        )
+    )
 }

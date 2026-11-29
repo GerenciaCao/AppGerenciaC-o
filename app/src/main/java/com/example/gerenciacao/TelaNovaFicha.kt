@@ -49,12 +49,12 @@ fun TelaNovaFicha(
 ) {
     // Guarda os dados básicos durante a edição e as rotações do aparelho.
     var nome by rememberSaveable(animalInicial?.id) { mutableStateOf(animalInicial?.nome.orEmpty()) }
-    // Recupera a situação na edição e inicia novos cadastros como Disponível.
-    var situacao by rememberSaveable(animalInicial?.id) {
-        mutableStateOf(
-            animalInicial?.situacao?.takeIf { it.isNotBlank() } ?: "Disponível"
-        )
+    // Novas fichas começam como Disponível e as antigas usam a situação normalizada.
+    val situacaoInicial = normalizarSituacaoFicha(animalInicial?.situacao)
+    var situacaoEditada by rememberSaveable(animalInicial?.id) {
+        mutableStateOf(situacaoInicial)
     }
+    val situacao = normalizarSituacaoFicha(situacaoEditada)
     var especie by rememberSaveable(animalInicial?.id) {
         mutableStateOf(animalInicial?.especie?.takeUnless { it == "Não informada" }.orEmpty())
     }
@@ -105,17 +105,17 @@ fun TelaNovaFicha(
 
     // Detecta alterações em todos os campos antes de permitir sair sem salvar.
     val alterado =
-        situacao != (animalInicial?.situacao?.takeIf { it.isNotBlank() } ?: "Disponível") ||
+        situacao != situacaoInicial ||
                 nome != animalInicial?.nome.orEmpty() ||
                 especie != animalInicial?.especie?.takeUnless { it == "Não informada" }.orEmpty() ||
-            sexo != (animalInicial?.sexo ?: "Não informado") ||
-            raca != animalInicial?.raca.orEmpty() || idade != animalInicial?.idade.orEmpty() ||
-            porte != animalInicial?.porte.orEmpty() || cor != animalInicial?.corPelagem.orEmpty() ||
-            castrado != animalInicial?.castrado || vacinacoes != animalInicial?.vacinacoes.orEmpty() ||
-            condicoes != animalInicial?.condicoesSaude.orEmpty() || medicamentos != animalInicial?.medicamentos.orEmpty() ||
-            descricao != animalInicial?.sobre.orEmpty() || comportamento != animalInicial?.comportamento.orEmpty() ||
-            observacoes != animalInicial?.observacoes.orEmpty() || historico != animalInicial?.historicoMedico.orEmpty() ||
-            fotoUri != animalInicial?.fotoUri
+                sexo != (animalInicial?.sexo ?: "Não informado") ||
+                raca != animalInicial?.raca.orEmpty() || idade != animalInicial?.idade.orEmpty() ||
+                porte != animalInicial?.porte.orEmpty() || cor != animalInicial?.corPelagem.orEmpty() ||
+                castrado != animalInicial?.castrado || vacinacoes != animalInicial?.vacinacoes.orEmpty() ||
+                condicoes != animalInicial?.condicoesSaude.orEmpty() || medicamentos != animalInicial?.medicamentos.orEmpty() ||
+                descricao != animalInicial?.sobre.orEmpty() || comportamento != animalInicial?.comportamento.orEmpty() ||
+                observacoes != animalInicial?.observacoes.orEmpty() || historico != animalInicial?.historicoMedico.orEmpty() ||
+                fotoUri != animalInicial?.fotoUri
     val proteger = protegerRascunhoNoCabecalho(alterado)
     val abrirLoja = LocalAbrirLoja.current
     val abrirFinancas = LocalAbrirFinancas.current
@@ -386,71 +386,94 @@ fun TelaNovaFicha(
                                 color = MarromPadraoApp
                             )
                         }
-                     }
+                    }
                 }
+                // Exibe os campos essenciais no cadastro e na edição.
                 SecaoFormularioAnimal("Informações básicas")
-                CampoFormularioAnimal("Nome", nome, { nome = it }, "Ex.: Lua", erro = if (tentou) erroNome else null)
-                SeletorRestante(
-                    rotulo = "Situação do animal",
-                    valor = situacao,
-                    // Mantém as situações já utilizadas nas fichas e nos filtros.
-                    opcoes = (
-                            listOf(
-                                "Disponível",
-                                "No abrigo",
-                                "Visita marcada",
-                                "Em tratamento",
-                                "Adotado"
-                            ) + situacao
-                            ).distinct().map { it to it },
-                    selecionar = { situacao = it }
+                CampoFormularioAnimal(
+                    "Nome",
+                    nome,
+                    { nome = it },
+                    "Ex.: Lua ou Gata resgatada",
+                    erro = if (tentou) erroNome else null
                 )
-
-                Text(
-                    text = when (situacao) {
-                        "Disponível" -> "Pode ser adotado."
-                        "No abrigo" -> "Está acolhido, mas ainda não está disponível para adoção."
-                        "Visita marcada" -> "Tem uma visita de adoção agendada."
-                        "Em tratamento" -> "Está recebendo cuidados de saúde."
-                        "Adotado" -> "Já foi adotado e não ocupa uma vaga no abrigo."
-                        else -> "Você pode atualizar a situação ao editar a ficha."
+                SeletorRestante(
+                    rotulo = "Espécie · opcional",
+                    valor = when (especie) {
+                        "Cães" -> "Cão"
+                        "Gatos" -> "Gato"
+                        "Outros" -> "Outro"
+                        "" -> "Não informado"
+                        else -> especie
                     },
-                    fontSize = 13.sp,
-                    color = MarromPadraoApp
-                )
-                SeletorRestante(
-                    // Mostra os nomes amigáveis e salva os valores esperados pelos filtros.
-                    rotulo = "Espécie",
-                    valor = when (especie) { "Cães" -> "Cão"; "Gatos" -> "Gato"; "" -> "Selecionar"; else -> especie },
+                    // Usa os mesmos valores que os filtros da aba Animais.
                     opcoes = listOf("" to "Não informado", "Cães" to "Cão", "Gatos" to "Gato", "Outros" to "Outro"),
                     selecionar = { especie = it }
                 )
-                SeletorRestante("Sexo", sexo, listOf("Fêmea" to "Fêmea", "Macho" to "Macho", "Não informado" to "Não informado")) { sexo = it }
-                CampoFormularioAnimal("Raça", raca, { raca = it }, "Ex.: SRD")
-                CampoFormularioAnimal("Idade", idade, { idade = it }, "Ex.: 2 anos")
-                SeletorRestante("Porte", porte.ifBlank { "Selecionar" },
-                    listOf("" to "Não informado", "Pequeno" to "Pequeno", "Médio" to "Médio", "Grande" to "Grande")) { porte = it }
-                CampoFormularioAnimal("Cor", cor, { cor = it }, "Ex.: Caramelo")
+                SeletorRestante(
+                    rotulo = "Sexo · opcional",
+                    valor = sexo,
+                    opcoes = listOf("Fêmea", "Macho", "Não informado").map { it to it },
+                    selecionar = { sexo = it }
+                )
 
-                SecaoFormularioAnimal("Saúde e cuidados")
-                SeletorRestante("Castração", when (castrado) {
-                    true -> if (sexo == "Fêmea") "Castrada" else "Castrado"
-                    false -> if (sexo == "Fêmea") "Não castrada" else "Não castrado"
-                    null -> "Não informado"
-                }, listOf("sim" to "Sim", "nao" to "Não", "" to "Não informado")) {
-                    castrado = when (it) { "sim" -> true; "nao" -> false; else -> null }
-                }
-                CampoFormularioAnimal("Vacinações", vacinacoes, { vacinacoes = it }, "Informe as vacinas, se houver...", longo = true)
-                CampoFormularioAnimal("Condições de saúde", condicoes, { condicoes = it }, "Alergias, doenças, necessidades especiais", longo = true)
-                CampoFormularioAnimal("Medicamentos em uso", medicamentos, { medicamentos = it }, "Informe os medicamentos, se houver...", longo = true)
-                if (!animalInicial?.historicoMedico.isNullOrBlank()) {
-                    // Mantém os registros anteriores acessíveis durante a edição.
-                    CampoFormularioAnimal("Histórico anterior", historico, { historico = it }, "Registros já cadastrados", longo = true)
+                SeletorRestante(
+                    rotulo = "Situação do animal",
+                    valor = situacao,
+                    opcoes = SituacoesDaFicha.map { it to it },
+                    selecionar = { situacaoEditada = it }
+                )
+
+                CampoFormularioAnimal("Cor da pelagem", cor, { cor = it }, "Ex.: Caramelo")
+
+                // Mostra os dados complementares quando a equipe abre Editar ficha.
+                if (animalInicial != null) {
+                    animalInicial.dataCadastro?.let { data ->
+                        Text("Cadastrado em $data", fontSize = 13.sp, color = MarromPadraoApp)
+                    }
+
+                    CampoFormularioAnimal("Raça", raca, { raca = it }, "Ex.: SRD")
+                    CampoFormularioAnimal("Idade estimada", idade, { idade = it }, "Ex.: 2 anos")
+                    SeletorRestante(
+                        rotulo = "Porte",
+                        valor = porte.ifBlank { "Não informado" },
+                        opcoes = listOf("" to "Não informado") + listOf("Pequeno", "Médio", "Grande").map { it to it },
+                        selecionar = { porte = it }
+                    )
+                    CampoFormularioAnimal("Cor da pelagem", cor, { cor = it }, "Ex.: Caramelo")
+
+                    // Agrupa os dados de saúde para preencher quando forem conhecidos.
+                    SecaoFormularioAnimal("Saúde e cuidados")
+                    SeletorRestante(
+                        rotulo = "Castração",
+                        valor = when (castrado) {
+                            true -> "Sim"
+                            false -> "Não"
+                            null -> "Não informado"
+                        },
+                        opcoes = listOf("sim" to "Sim", "nao" to "Não", "" to "Não informado"),
+                        selecionar = { castrado = when (it) { "sim" -> true; "nao" -> false; else -> null } }
+                    )
+                    CampoFormularioAnimal("Vacinações", vacinacoes, { vacinacoes = it }, "Informe as vacinas, se houver", longo = true)
+                    CampoFormularioAnimal("Condições de saúde", condicoes, { condicoes = it }, "Ex.: alergias ou necessidades especiais", longo = true)
+                    CampoFormularioAnimal("Medicamentos em uso", medicamentos, { medicamentos = it }, "Informe os medicamentos, se houver", longo = true)
+
+                    if (!animalInicial.historicoMedico.isBlank()) {
+                        CampoFormularioAnimal("Histórico anterior", historico, { historico = it }, "Registros já cadastrados", longo = true)
+                    }
+
+                    SecaoFormularioAnimal("Descrição e observações")
+                    CampoFormularioAnimal("Descrição", descricao, { descricao = it }, "Descreva o animal", longo = true)
                 }
 
-                SecaoFormularioAnimal("Descrição e observações")
-                CampoFormularioAnimal("Descrição", descricao, { descricao = it }, "Informe uma breve descrição do animal", longo = true)
-                CampoFormularioAnimal("Observações adicionais", observacoes, { observacoes = it }, "Outras informações importantes...", longo = true)
+// A mesma observação pode ser registrada na chegada e complementada depois.
+                CampoFormularioAnimal(
+                    "Observação · opcional",
+                    observacoes,
+                    { observacoes = it },
+                    "Ex.: precisa de uma avaliação veterinária",
+                    longo = true
+                )
                 Row(
                     // Mantém as ações finais lado a lado, como na referência.
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -474,8 +497,12 @@ fun TelaNovaFicha(
                                     it.toString() + if (it == 1) " ano" else " anos"
                                 } ?: idade.trim()
                                 // Preserva o ID, a situação e o arquivamento durante a edição.
+                                // Registra a data na criação e usa a ficha existente durante a edição.
                                 val base = animalInicial ?: AnimalExemplo(
-                                    nome = nome.trim(), idade = idadeFinal, situacao = situacao
+                                    nome = nome.trim(),
+                                    idade = idadeFinal,
+                                    situacao = situacao,
+                                    dataCadastro = hojeAbrigo()
                                 )
                                 aoSalvar(base.copy(
                                     // Salva a situação tanto no cadastro quanto na edição.

@@ -46,7 +46,6 @@ fun TelaBanhoTosa(
     aoAnimais: () -> Unit,
     aoAdicionar: () -> Unit,
     aoAgenda: () -> Unit,
-    aoAbrirServico: (String) -> Unit,
     localizacao: String = ""
 ) {
     var busca by rememberSaveable { mutableStateOf("") }
@@ -210,7 +209,7 @@ fun TelaBanhoTosa(
                                     contentColor = TextoBanhoTosa
                                 )
                             ) {
-                                Text("Agendar serviço", fontWeight = FontWeight.Bold)
+                                Text("Entrar em contato", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -228,29 +227,32 @@ fun TelaBanhoTosa(
         }
     }
 
-    // Não confirma reservas sem uma integração de horários com o prestador.
-    val selecionado = estabelecimentos.firstOrNull { it.id == estabelecimentoSelecionado }
-    if (selecionado != null) {
-        AlertDialog(
-            onDismissRequest = { estabelecimentoSelecionado = null },
-            title = { Text(selecionado.nome) },
-            text = { Text("Consulte os horários e as condições diretamente com o parceiro. Nenhum agendamento foi confirmado.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    estabelecimentoSelecionado = null
-                    aoAbrirServico(selecionado.id)
-                }) { Text("Ver serviço", color = TextoBanhoTosa) }
-            },
-            dismissButton = {
-                TextButton(onClick = { estabelecimentoSelecionado = null }) { Text("Cancelar") }
-            },
-            containerColor = Color(0xFFFFF8F4)
-        )
+    // Apresenta o destino do contato e mantém a pessoa na lista de serviços.
+    estabelecimentos.firstOrNull { it.id == estabelecimentoSelecionado }?.let { selecionado ->
+        AvisoContatoWhatsAppServico(selecionado.nome) { estabelecimentoSelecionado = null }
     }
     aviso?.let { MensagemRestante(it) { aviso = null } }
 }
 
 // Os dados abaixo existem apenas para conferir a aparência no Android Studio.
+// Mostra o destino do botão durante a demonstração sem depender de internet.
+@Composable
+internal fun AvisoContatoWhatsAppServico(nomeParceiro: String, aoFechar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = aoFechar,
+        title = { Text("Redirecionando para o WhatsApp") },
+        text = {
+            Text("Este botão abriria a conversa com $nomeParceiro. No Demo Day, a demonstração funciona sem internet.")
+        },
+        confirmButton = {
+            TextButton(onClick = aoFechar) {
+                Text("Entendi", color = TextoBanhoTosa)
+            }
+        },
+        containerColor = Color(0xFFFFF8F4)
+    )
+}
+
 @Preview(name = "Banho e tosa", showBackground = true, widthDp = 412, heightDp = 917)
 @Composable
 private fun PreviaTelaBanhoTosa() {
@@ -262,7 +264,7 @@ private fun PreviaTelaBanhoTosa() {
                 EstabelecimentoBanhoTosa("preview-3", "Pet Feliz", "Praça de exemplo, 10", 10.0, 4.8)
             ),
             aoVoltar = {}, aoInicio = {}, aoAnimais = {},
-            aoAdicionar = {}, aoAgenda = {}, aoAbrirServico = {},
+            aoAdicionar = {}, aoAgenda = {},
             localizacao = "Endereço de exemplo"
         )
     }

@@ -94,7 +94,9 @@ fun TelaInicio(
     // Abre os dados do abrigo pelo indicador de ocupação.
     aoVerDadosAbrigo: () -> Unit = {},
     // Recebe a data do compromisso tocado no aviso do Início.
-    aoAbrirAgendaNaData: (String) -> Unit = { aoAgenda() }
+    aoAbrirAgendaNaData: (String) -> Unit = { aoAgenda() },
+    // Abre o formulário de compromisso direto do Início.
+    aoNovoCompromisso: () -> Unit = aoAgenda
 ) {
     // Mantem o menu e os avisos locais durante a rotacao do celular.
     var confirmarSaida by rememberSaveable { mutableStateOf(false) }
@@ -202,6 +204,11 @@ fun TelaInicio(
                         AtalhoCompactoInicio("Registrar despesa", R.drawable.inicio_recibo, Color(0xFF432818), largura) {
                             aoRegistrarDespesa?.invoke() ?: avisar("O registro de despesas estará disponível em breve.")
                         }
+                        // Coloca o novo compromisso junto aos demais atalhos do Início.
+                        AtalhoCompactoInicio(
+                            "Novo compromisso", R.drawable.iconcalendario, Color(0xFF432818), largura,
+                            acao = aoNovoCompromisso
+                        )
                     }
                 }
                 Spacer(Modifier.height(18.dp))
@@ -396,6 +403,76 @@ fun MenuInferiorInicio(
 }
 
 // Mantém o botão mais independente da barra de navegação.
+// Barra arredondada para testar na Agenda.
+@Composable
+fun MenuInferiorCapsula(
+    selecionado: String,
+    aoInicio: () -> Unit,
+    aoAnimais: () -> Unit,
+    aoAgenda: () -> Unit
+) {
+    val abrirLoja = LocalAbrirLoja.current
+    val abrirFinancas = LocalAbrirFinancas.current
+
+    // Reutiliza os ícones e os destinos das cinco abas.
+    val abas = listOf(
+        Triple("Início", R.drawable.iconhome, aoInicio),
+        Triple("Loja", R.drawable.inicio_loja, abrirLoja),
+        Triple("Animais", R.drawable.iconanimais, aoAnimais),
+        Triple("Finanças", R.drawable.inicio_carteira, abrirFinancas),
+        Triple("Agenda", R.drawable.iconcalendario, aoAgenda)
+    )
+
+    // Dá margem à cápsula e respeita a barra de gestos do celular.
+    Surface(color = FundoInicio) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(36.dp))
+                .background(Color(0xFF432818))
+                .padding(horizontal = 7.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            abas.forEach { (nome, icone, abrir) ->
+                val ativo = nome == selecionado
+                val corConteudo = if (ativo) TextoInicio else CremeInicio
+
+                // Destaca somente a aba ativa e mantém a legenda sob o ícone.
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 2.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (ativo) AmareloInicio else Color.Transparent)
+                        .selectable(
+                            selected = ativo,
+                            role = androidx.compose.ui.semantics.Role.Tab,
+                            onClick = abrir
+                        )
+                        .heightIn(min = 54.dp)
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        painter = painterResource(icone),
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                        tint = corConteudo
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = nome,
+                        fontSize = 10.sp,
+                        color = corConteudo
+                    )
+                }
+            }
+        }
+    }
+}
 @Composable
 fun BotaoAdicionarFlutuante(aoAdicionar: () -> Unit) {
     FloatingActionButton(
@@ -888,256 +965,271 @@ private fun BannerParceriasNativoInicio(
         }
     }
 }
-        // Exibe os próximos sete dias e os compromissos do dia selecionado.
-        @Composable
-        private fun AgendaPilulasInicio(
-        // Compromissos disponíveis para cada dia.
-        compromissos: List<CompromissoAbrigo>,
-          // Fichas usadas para identificar o animal e sua foto.
-         animais: List<AnimalExemplo>,
-         // Data atual.
-         hoje: String,
-         // Navegação para o calendário completo.
-         aoAbrirAgenda: () -> Unit,
-          // Navegação para uma data específica.
-         aoAbrirDia: (String) -> Unit,
-          // Navegação para os detalhes do compromisso.
-         aoAbrirCompromisso: (String) -> Unit
+// Exibe os próximos sete dias e os compromissos do dia selecionado.
+@Composable
+private fun AgendaPilulasInicio(
+    // Compromissos disponíveis para cada dia.
+    compromissos: List<CompromissoAbrigo>,
+    // Fichas usadas para identificar o animal e sua foto.
+    animais: List<AnimalExemplo>,
+    // Data atual.
+    hoje: String,
+    // Navegação para o calendário completo.
+    aoAbrirAgenda: () -> Unit,
+    // Navegação para uma data específica.
+    aoAbrirDia: (String) -> Unit,
+    // Navegação para os detalhes do compromisso.
+    aoAbrirCompromisso: (String) -> Unit
 ) {
-            // Guarda o dia expandido e fecha a seleção quando a data atual muda.
-            var diaAberto by rememberSaveable(hoje) {
-                mutableStateOf<String?>(null)
+    // Guarda o dia expandido e fecha a seleção quando a data atual muda.
+    var diaAberto by rememberSaveable(hoje) {
+        mutableStateOf<String?>(null)
+    }
+
+    // Gera datas completas, inclusive ao atravessar meses e anos.
+    val dias = remember(hoje) {
+        val formato = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT)
+        val formatoSemana = SimpleDateFormat(
+            "EEE",
+            Locale("pt", "BR")
+        )
+        val calendario = java.util.Calendar.getInstance().apply {
+            time = requireNotNull(formato.parse(hoje))
+        }
+
+        List(7) { indice ->
+            val dataDia = calendario.clone() as java.util.Calendar
+            dataDia.add(java.util.Calendar.DAY_OF_MONTH, indice)
+
+            Triple(
+                formato.format(dataDia.time),
+                dataDia.get(java.util.Calendar.DAY_OF_MONTH),
+                formatoSemana.format(dataDia.time)
+                    .replace(".", "")
+                    .uppercase(Locale("pt", "BR"))
+            )
+        }
+    }
+
+    // Filtra os compromissos do dia escolhido.
+    val registros = compromissos
+        .filter { it.data == diaAberto }
+        .sortedBy { it.horario }
+
+    // Exibe o mês por extenso na prévia e mantém o ano quando a seleção cruza dezembro.
+    val dataPorExtenso = remember(diaAberto, hoje) {
+        diaAberto?.let { dia ->
+            val formato = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT)
+            val padraoLegivel = if (dia.takeLast(4) == hoje.takeLast(4)) {
+                "d 'de' MMMM"
+            } else {
+                "d 'de' MMMM 'de' yyyy"
             }
+            formato.parse(dia)?.let { data ->
+                SimpleDateFormat(padraoLegivel, Locale.forLanguageTag("pt-BR")).format(data)
+            } ?: dia
+        }.orEmpty()
+    }
 
-            // Gera datas completas, inclusive ao atravessar meses e anos.
-            val dias = remember(hoje) {
-                val formato = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT)
-                val formatoSemana = SimpleDateFormat(
-                    "EEE",
-                    Locale("pt", "BR")
-                )
-                val calendario = java.util.Calendar.getInstance().apply {
-                    time = requireNotNull(formato.parse(hoje))
-                }
+    Column(
+        // Ocupa a largura do conteúdo.
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            // Distribui título e acesso ao calendário.
+            modifier = Modifier.fillMaxWidth(),
+            // Alinha os dois elementos verticalmente.
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                // Identifica a seção.
+                text = "Agenda",
+                // Reserva espaço para o botão à direita.
+                modifier = Modifier.weight(1f),
+                // Mantém o padrão dos títulos da tela inicial.
+                fontSize = 18.sp,
+                // Destaca o título.
+                fontWeight = FontWeight.Bold,
+                // Usa o texto principal do aplicativo.
+                color = TextoInicio
+            )
 
-                List(7) { indice ->
-                    val dataDia = calendario.clone() as java.util.Calendar
-                    dataDia.add(java.util.Calendar.DAY_OF_MONTH, indice)
-
-                    Triple(
-                        formato.format(dataDia.time),
-                        dataDia.get(java.util.Calendar.DAY_OF_MONTH),
-                        formatoSemana.format(dataDia.time)
-                            .replace(".", "")
-                            .uppercase(Locale("pt", "BR"))
-                    )
-                }
-            }
-
-            // Filtra os compromissos do dia escolhido.
-            val registros = compromissos
-                .filter { it.data == diaAberto }
-                .sortedBy { it.horario }
-
-            Column(
-                // Ocupa a largura do conteúdo.
-                modifier = Modifier.fillMaxWidth()
+            TextButton(
+                // Abre a agenda completa.
+                onClick = aoAbrirAgenda
             ) {
-                Row(
-                    // Distribui título e acesso ao calendário.
-                    modifier = Modifier.fillMaxWidth(),
-                    // Alinha os dois elementos verticalmente.
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        // Identifica a seção.
-                        text = "Agenda",
-                        // Reserva espaço para o botão à direita.
-                        modifier = Modifier.weight(1f),
-                        // Mantém o padrão dos títulos da tela inicial.
-                        fontSize = 18.sp,
-                        // Destaca o título.
-                        fontWeight = FontWeight.Bold,
-                        // Usa o texto principal do aplicativo.
-                        color = TextoInicio
-                    )
+                Text(
+                    // Identifica a navegação.
+                    text = "Ver agenda",
+                    // Mantém a cor dos links.
+                    color = MarromInicio,
+                    // Define o tamanho do link.
+                    fontSize = 12.sp
+                )
+            }
+        }
 
-                    TextButton(
-                        // Abre a agenda completa.
-                        onClick = aoAbrirAgenda
-                    ) {
-                        Text(
-                            // Identifica a navegação.
-                            text = "Ver agenda",
-                            // Mantém a cor dos links.
-                            color = MarromInicio,
-                            // Define o tamanho do link.
-                            fontSize = 12.sp
-                        )
-                    }
+        Row(
+            // Permite rolar em celulares com largura menor.
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            // Separa as pílulas.
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            dias.forEach { (data, numero, semana) ->
+                // Identifica a pílula selecionada.
+                val selecionado = diaAberto == data
+                // Verifica compromissos de qualquer categoria.
+                val temCompromisso = compromissos.any {
+                    it.data == data
                 }
 
-                Row(
-                    // Permite rolar em celulares com largura menor.
+                Surface(
+                    // Um segundo toque no mesmo dia recolhe os detalhes.
+                    onClick = {
+                        diaAberto = if (selecionado) null else data
+                    },
+                    // Define uma área de toque confortável.
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    // Separa as pílulas.
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    dias.forEach { (data, numero, semana) ->
-                        // Identifica a pílula selecionada.
-                        val selecionado = diaAberto == data
-                        // Verifica compromissos de qualquer categoria.
-                        val temCompromisso = compromissos.any {
-                            it.data == data
+                        .width(48.dp)
+                        .heightIn(min = 76.dp)
+                        .semantics {
+                            contentDescription = data +
+                                    if (temCompromisso) {
+                                        ", com compromissos"
+                                    } else {
+                                        ", sem compromissos"
+                                    }
+                        },
+                    // Deixa o formato de pílula.
+                    shape = RoundedCornerShape(24.dp),
+                    // Usa laranja na seleção e vermelho claro nos dias agendados.
+                    color = when {
+                        selecionado -> Color(0xFFFFAE49)
+                        temCompromisso -> Color(0xFFFFC5C5)
+                        else -> Color.White
+                    },
+                    // Destaca hoje mesmo quando a pílula não está selecionada.
+                    border = BorderStroke(
+                        1.dp,
+                        if (data == hoje) {
+                            Color(0xFFFFAE49)
+                        } else {
+                            BordaInicio
                         }
-
-                        Surface(
-                            // Um segundo toque no mesmo dia recolhe os detalhes.
-                            onClick = {
-                                diaAberto = if (selecionado) null else data
-                            },
-                            // Define uma área de toque confortável.
-                            modifier = Modifier
-                                .width(48.dp)
-                                .heightIn(min = 76.dp)
-                                .semantics {
-                                    contentDescription = data +
-                                            if (temCompromisso) {
-                                                ", com compromissos"
-                                            } else {
-                                                ", sem compromissos"
-                                            }
-                                },
-                            // Deixa o formato de pílula.
-                            shape = RoundedCornerShape(24.dp),
-                            // Usa laranja na seleção e vermelho claro nos dias agendados.
-                            color = when {
-                                selecionado -> Color(0xFFFFAE49)
-                                temCompromisso -> Color(0xFFFFC5C5)
-                                else -> Color.White
-                            },
-                            // Destaca hoje mesmo quando a pílula não está selecionada.
-                            border = BorderStroke(
-                                1.dp,
-                                if (data == hoje) {
-                                    Color(0xFFFFAE49)
-                                } else {
-                                    BordaInicio
-                                }
-                            )
-                        ) {
-                            Column(
-                                // Mantém os textos afastados das bordas.
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                // Centraliza o número e o dia da semana.
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                // Separa os dois textos.
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    // Mostra o número do dia.
-                                    text = numero.toString(),
-                                    // Dá destaque ao número.
-                                    fontSize = 19.sp,
-                                    // Mantém boa leitura.
-                                    fontWeight = FontWeight.Bold,
-                                    // Usa contraste sobre os fundos claros.
-                                    color = TextoInicio
-                                )
-
-                                Text(
-                                    // Mostra a abreviação do dia da semana.
-                                    text = semana,
-                                    // Mantém a abreviação compacta.
-                                    fontSize = 11.sp,
-                                    // Usa a mesma cor do número.
-                                    color = TextoInicio
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Mostra os detalhes somente depois de escolher uma pílula.
-                androidx.compose.animation.AnimatedVisibility(
-                    // Mantém a seção recolhida inicialmente.
-                    visible = diaAberto != null
+                    )
                 ) {
                     Column(
-                        // Separa os detalhes das pílulas.
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp)
+                        // Mantém os textos afastados das bordas.
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        // Centraliza o número e o dia da semana.
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        // Separa os dois textos.
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            // Explicita a data selecionada.
-                            text = "Compromissos de " + diaAberto.orEmpty(),
-                            // Destaca a data.
-                            fontWeight = FontWeight.SemiBold,
-                            // Mantém o tamanho do conteúdo.
-                            fontSize = 14.sp,
-                            // Usa a cor principal.
+                            // Mostra o número do dia.
+                            text = numero.toString(),
+                            // Dá destaque ao número.
+                            fontSize = 19.sp,
+                            // Mantém boa leitura.
+                            fontWeight = FontWeight.Bold,
+                            // Usa contraste sobre os fundos claros.
                             color = TextoInicio
                         )
 
-                        if (registros.isEmpty()) {
-                            Text(
-                                // Explica quando o dia não tem registros.
-                                text = "Nenhum compromisso neste dia.",
-                                // Separa a mensagem do título.
-                                modifier = Modifier.padding(top = 8.dp),
-                                // Mantém o texto secundário.
-                                fontSize = 14.sp,
-                                // Usa a cor marrom.
-                                color = MarromInicio
-                            )
-                        } else {
-                            // Limita a prévia para não alongar demais a tela inicial.
-                            // Mantém até três cartões na prévia do dia.
-                            registros.take(3).forEach { compromisso ->
-                                // Localiza a ficha pelo vínculo salvo no compromisso.
-                                val animalVinculado = animais.firstOrNull {
-                                    it.id == compromisso.animalId
-                                }
-
-                                // Separa os cartões e o título da data.
-                                Spacer(Modifier.height(10.dp))
-
-                                // Reutiliza exatamente o cartão da agenda.
-                                CartaoCompromissoAgendaUnica(
-                                    // Exibe título, data, horário e categoria.
-                                    compromisso = compromisso,
-                                    // Usa a foto da ficha quando houver animal vinculado.
-                                    animal = animalVinculado,
-                                    // Não adiciona fotos fictícias aos compromissos.
-                                    fotoIlustrativa = null,
-                                    // Abre os detalhes desse registro.
-                                    aoClicar = {
-                                        aoAbrirCompromisso(compromisso.id)
-                                    }
-                                )
-                            }
-                        }
-
-                        TextButton(
-                            // Abre o dia selecionado no calendário completo.
-                            onClick = {
-                                diaAberto?.let { aoAbrirDia(it) }
-                            }
-                        ) {
-                            Text(
-                                // Dá acesso também aos registros além dos três da prévia.
-                                text = "Abrir este dia na agenda",
-                                // Mantém a cor dos links.
-                                color = MarromInicio
-                            )
-                        }
+                        Text(
+                            // Mostra a abreviação do dia da semana.
+                            text = semana,
+                            // Mantém a abreviação compacta.
+                            fontSize = 11.sp,
+                            // Usa a mesma cor do número.
+                            color = TextoInicio
+                        )
                     }
                 }
             }
         }
+
+        // Mostra os detalhes somente depois de escolher uma pílula.
+        androidx.compose.animation.AnimatedVisibility(
+            // Mantém a seção recolhida inicialmente.
+            visible = diaAberto != null
+        ) {
+            Column(
+                // Separa os detalhes das pílulas.
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+            ) {
+                // Usa a data como título do dia selecionado.
+                Text(
+                    text = "Compromissos de $dataPorExtenso",
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextoInicio
+                )
+
+                if (registros.isEmpty()) {
+                    Text(
+                        // Explica quando o dia não tem registros.
+                        text = "Nenhum compromisso neste dia.",
+                        // Mantém o estado vazio mais discreto que o título.
+                        modifier = Modifier.padding(top = 4.dp),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = Color(0xFF6F6258)
+                    )
+                } else {
+                    // Limita a prévia para não alongar demais a tela inicial.
+                    // Mantém até três cartões na prévia do dia.
+                    registros.take(3).forEach { compromisso ->
+                        // Localiza a ficha pelo vínculo salvo no compromisso.
+                        val animalVinculado = animais.firstOrNull {
+                            it.id == compromisso.animalId
+                        }
+
+                        // Separa os cartões e o título da data.
+                        Spacer(Modifier.height(10.dp))
+
+                        // Reutiliza exatamente o cartão da agenda.
+                        CartaoCompromissoAgendaUnica(
+                            // Exibe título, data, horário e categoria.
+                            compromisso = compromisso,
+                            // Usa a foto da ficha quando houver animal vinculado.
+                            animal = animalVinculado,
+                            // Não adiciona fotos fictícias aos compromissos.
+                            fotoIlustrativa = null,
+                            // Abre os detalhes desse registro.
+                            aoClicar = {
+                                aoAbrirCompromisso(compromisso.id)
+                            }
+                        )
+                    }
+                }
+
+                // Alinha a ação aos textos e usa uma seta para indicar a navegação.
+                TextButton(
+                    onClick = { diaAberto?.let(aoAbrirDia) },
+                    modifier = Modifier.align(Alignment.Start).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(start = 0.dp, end = 12.dp)
+                ) {
+                    Text(
+                        text = "Abrir dia na agenda",
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MarromInicio
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    IconeInicio(R.drawable.inicio_seta, null, 14, MarromInicio)
+                }
+            }
+        }
+    }
+}
 
 // Apresenta ocupação, vagas disponíveis e adoções.
 @Composable

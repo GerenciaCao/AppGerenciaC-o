@@ -178,39 +178,6 @@ fun TelaLogin(
         // Separa o link dos botões de acesso.
         Spacer(Modifier.height(12.dp))
 
-        // Exibe o botão enquanto o modo de demonstração estiver ativo.
-        if (MODO_DEMONSTRACAO) {
-            Button(
-                // Entra diretamente no Início sem exigir e-mail ou senha.
-                onClick = aoAcessar,
-                // Usa a mesma largura e altura do botão Acessar.
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                // Mantém o mesmo arredondamento do botão Acessar.
-                shape = RoundedCornerShape(15.dp),
-                // Diferencia a demonstração com fundo marrom e texto branco.
-                colors = ButtonDefaults.buttonColors(
-                    // Define o fundo do botão.
-                    containerColor = Color(0xFF432818),
-                    // Define a cor do texto.
-                    contentColor = Color.White
-                )
-            ) {
-                Text(
-                    // Substitui o nome Primeiro acesso.
-                    text = "Demonstração",
-                    // Mantém o mesmo tamanho de texto do botão Acessar.
-                    fontSize = 17.sp,
-                    // Destaca o nome da ação.
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            // Separa Demonstração do botão Acessar.
-            Spacer(Modifier.height(12.dp))
-        }
-
          // Mostra o acesso direto somente durante a demonstração.
         Button(
             onClick = {
@@ -242,6 +209,28 @@ fun TelaLogin(
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+// Mostra Demonstração abaixo de Entrar quando o modo está ativo.
+        if (MODO_DEMONSTRACAO) {
+            Spacer(Modifier.height(12.dp))
+
+            Button(
+                // Abre a demonstração sem exigir e-mail ou senha.
+                onClick = aoAcessar,
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF432818),
+                    contentColor = Color.White
+                )
+            ) {
+                Text(
+                    text = "Demonstração",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         Spacer(Modifier.height(14.dp))
