@@ -6,11 +6,11 @@ O **GerenciaCão** é um aplicativo Android para equipes de abrigos de animais. 
 
 | Login | Tela inicial |
 | :---: | :---: |
-| <img src="docs/imagens/login.png" alt="Tela de login com os botões Entrar e Demonstração" width="260"> | <img src="docs/imagens/inicio.png" alt="Tela inicial com ações rápidas, agenda e nível de ocupação do abrigo" width="260"> |
+| <img src="appscreens/mainscreen.png" alt="Tela de login com os botões Entrar e Demonstração" width="260"> | <img src="appscreens/loginscreen.png" alt="Tela inicial com ações rápidas, agenda e nível de ocupação do abrigo" width="260"> |
 
 A barra inferior dá acesso a **Início**, **Loja**, **Animais**, **Finanças** e **Agenda**.
 
-<img src="docs/imagens/navegacao.png" alt="Barra de navegação do GerenciaCão com cinco abas" width="480">
+<img src="appscreens/navbar.png" alt="Barra de navegação do GerenciaCão com cinco abas" width="480">
 
 ## Funcionalidades
 
