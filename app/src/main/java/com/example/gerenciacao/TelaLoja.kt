@@ -42,6 +42,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+// Permite abrir links externos pela tela da Loja.
+import androidx.compose.ui.platform.LocalUriHandler
+
 // Define o formato circular dos indicadores do carrossel.
 import androidx.compose.foundation.shape.CircleShape
 
@@ -58,8 +62,17 @@ private val ImagensIndividuaisLoja: Map<String, Int?> = mapOf(
 
 // Exemplos ilustrativos do molde; seus valores nao representam ofertas comerciais reais.
 private val OfertasDemonstrativasLoja = listOf(
-    OfertaAbrigo(id = "vitrine-demo-racao", especieAlvo = "Cães", titulo = "Sachê Pedigree Carne", categoria = "Alimentação", parceiro = "Parceiro de exemplo", centavos = 499L,
-        descricao = "Para cães adultos de raças pequenas. Embalagem de 100 g."),
+    // Cadastra o endereço do anúncio do primeiro produto da vitrine.
+    OfertaAbrigo(
+        id = "vitrine-demo-racao",
+        especieAlvo = "Cães",
+        titulo = "Sachê Pedigree Carne",
+        categoria = "Alimentação",
+        parceiro = "Mercado Livre",
+        centavos = 499L,
+        descricao = "Para cães adultos de raças pequenas. Embalagem de 100 g.",
+        link = "https://www.mercadolivre.com.br/kit-5-saches-pedigree-racas-pequenas-sabor-carne-100g/up/MLBU5660274353?pdp_filters=item_id%3AMLB5467731993"
+    ),
     OfertaAbrigo(id = "vitrine-demo-umido", especieAlvo = "Gatos", titulo = "Sachê Whiskas", categoria = "Alimentação", parceiro = "Parceiro de exemplo", centavos = 599L,
         descricao = "Para gatos adultos. Embalagem de 85 g."),
     OfertaAbrigo(id = "vitrine-demo-petisco", titulo = "Sachê Pedigree Carne", categoria = "Alimentação", parceiro = "Exemplo de catálogo", centavos = 499L,
@@ -399,14 +412,21 @@ fun TelaLoja(ctx: ContextoAbrigo) {
         servicoSelecionado = null
     }
 
+    // Abre o anúncio do Pedigree diretamente e mantém o fluxo dos demais cards.
+    val navegador = LocalUriHandler.current
     val abrir: (OfertaAbrigo) -> Unit = { oferta ->
-        if (oferta.tipo == "Serviço") {
-            // Mantém a navegação atual dos serviços.
-            ctx.atualizar(ctx.dados.copy(ofertaId = oferta.id))
-            ctx.abrir("oferta_parceiro")
-        } else {
-            // Apresenta o aviso ao tocar em um anúncio de produto.
-            anuncioExterno = oferta.id
+        when {
+            oferta.id == "vitrine-demo-racao" -> {
+                runCatching { navegador.openUri(oferta.link) }
+                    .onFailure { aviso = "Não foi possível abrir o Mercado Livre." }
+            }
+
+            oferta.tipo == "Serviço" -> {
+                ctx.atualizar(ctx.dados.copy(ofertaId = oferta.id))
+                ctx.abrir("oferta_parceiro")
+            }
+
+            else -> anuncioExterno = oferta.id
         }
     }
 
